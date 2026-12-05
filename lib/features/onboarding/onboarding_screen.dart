@@ -152,17 +152,17 @@ class _IntroPage extends StatelessWidget {
           ),
           const SizedBox(height: AppSpacing.lg),
           const _FeatureRow(
-            icon: Icons.save_alt_rounded,
-            title: 'Backups you control',
+            icon: Icons.insights_rounded,
+            title: 'Reports you can keep',
             description:
-                'Export a full backup of your ledger to your own local storage whenever you like.',
+                'See where your money goes, and export any period as a PDF or Excel file.',
           ),
           const SizedBox(height: AppSpacing.lg),
           const _FeatureRow(
             icon: Icons.lock_outline_rounded,
             title: 'No ads, no trackers',
             description:
-                'Your data syncs securely to your account in the cloud',
+                'Your data syncs securely to your account in the cloud.',
           ),
         ],
       ),
@@ -259,7 +259,7 @@ class _PrivacyPage extends StatelessWidget {
           ),
           const SizedBox(height: AppSpacing.md),
           Text(
-            'We value your privacy. Your financial data is encrypted and securely stored in  account.',
+            'We value your privacy. Your financial data is encrypted and stored securely in your own account.',
             style: theme.textTheme.bodyLarge?.copyWith(
               color: scheme.onSurfaceVariant,
               height: 1.5,

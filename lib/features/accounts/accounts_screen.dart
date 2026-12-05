@@ -10,6 +10,7 @@ import '../../core/utils/snackbar_helper.dart';
 import '../../models/account_model.dart';
 import '../../providers/account_provider.dart';
 import '../../providers/settings_provider.dart';
+import '../credit_cards/credit_cards_screen.dart';
 
 /// Opens the add/edit account form. Completes with the saved account.
 Future<AccountModel?> showAccountForm(
@@ -36,142 +37,183 @@ String _errorOf(AsyncValue<void> state) =>
     ? (state.error as AppFailure).userMessage
     : 'Something went wrong. Please try again.';
 
-/// Cash, bank, UPI and wallet accounts with their balances, and the
-/// transfers between them.
-class AccountsScreen extends ConsumerWidget {
-  const AccountsScreen({super.key});
+/// Where the money is: cash, bank, UPI and wallet accounts with their
+/// balances, the credit cards with what is owed on each (and a way to settle
+/// it), and the transfers between accounts.
+class AccountsScreen extends ConsumerStatefulWidget {
+  const AccountsScreen({super.key, this.focusCards = false});
+
+  /// Open scrolled to the credit cards.
+  final bool focusCards;
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
+  ConsumerState<AccountsScreen> createState() => _AccountsScreenState();
+}
+
+class _AccountsScreenState extends ConsumerState<AccountsScreen> {
+  final _cardsKey = GlobalKey();
+
+  @override
+  void initState() {
+    super.initState();
+    if (widget.focusCards) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        final target = _cardsKey.currentContext;
+        if (target != null && target.mounted) {
+          Scrollable.ensureVisible(
+            target,
+            duration: const Duration(milliseconds: 300),
+            curve: Curves.easeOutCubic,
+          );
+        }
+      });
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
     final accountsAsync = ref.watch(accountsStreamProvider);
     final balances = ref.watch(accountBalancesProvider);
     final transfers = ref.watch(transfersStreamProvider).asData?.value ?? [];
-    final currency = ref.watch(settingsProvider).currency;
+    final currency = ref.watch(settingsProvider.select((s) => s.currency));
     final theme = Theme.of(context);
-    final hasAccounts = accountsAsync.asData?.value.isNotEmpty ?? false;
 
-    return Scaffold(
-      appBar: AppBar(title: const Text('Accounts')),
-      floatingActionButton: hasAccounts
-          ? FloatingActionButton.extended(
-              heroTag: 'fab-accounts',
-              onPressed: () => showAccountForm(context),
-              icon: const Icon(Icons.add_rounded),
-              label: const Text('Add account'),
-            )
-          : null,
-      body: accountsAsync.when(
-        loading: () => const Center(child: CircularProgressIndicator()),
-        error: (_, _) => Center(
-          child: AppErrorState(
-            message: "We couldn't load your accounts.",
-            onRetry: () => ref.invalidate(accountsStreamProvider),
-          ),
-        ),
-        data: (accounts) {
-          if (accounts.isEmpty) {
-            return Center(
-              child: SingleChildScrollView(
-                child: EmptyState(
-                  icon: Icons.account_balance_outlined,
-                  title: 'No accounts yet',
-                  message:
-                      'Add your cash, bank, UPI or wallet accounts with what '
-                      'is in them today. Pick one when you log an entry to '
-                      'see each balance, and move money between them with '
-                      'transfers.',
-                  actionLabel: 'Add account',
-                  onAction: () => showAccountForm(context),
-                ),
-              ),
-            );
-          }
-          final total = accounts.fold<double>(
-            0,
-            (sum, a) => sum + (balances[a.id] ?? 0),
-          );
-          return ListView(
-            padding: const EdgeInsets.fromLTRB(
-              AppSpacing.gutter,
-              AppSpacing.sm,
-              AppSpacing.gutter,
-              AppSpacing.scrollBottom,
+    final Widget accountsPart = accountsAsync.when(
+      loading: () => const Column(
+        children: [
+          SkeletonBox(height: 88, radius: AppRadii.card),
+          SizedBox(height: AppSpacing.md),
+          SkeletonBox(height: 140, radius: AppRadii.card),
+        ],
+      ),
+      error: (_, _) => AppErrorState(
+        message: "We couldn't load your accounts.",
+        compact: true,
+        onRetry: () => ref.invalidate(accountsStreamProvider),
+      ),
+      data: (accounts) {
+        if (accounts.isEmpty) {
+          return AppCard(
+            child: EmptyState(
+              icon: Icons.account_balance_outlined,
+              title: 'No accounts yet',
+              message:
+                  'Add your cash, bank, UPI or wallet accounts with what '
+                  'is in them today. Pick one when you log an entry to '
+                  'see each balance, and move money between them with '
+                  'transfers.',
+              actionLabel: 'Add account',
+              onAction: () => showAccountForm(context),
             ),
-            children: [
-              AppCard(
-                child: Row(
-                  children: [
-                    Expanded(
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Text(
-                            'Total in accounts',
-                            style: theme.textTheme.labelMedium,
-                          ),
-                          const SizedBox(height: AppSpacing.xs),
-                          Text(
+          );
+        }
+        final total = accounts.fold<double>(
+          0,
+          (sum, a) => sum + (balances[a.id] ?? 0),
+        );
+        return Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            AppCard(
+              child: Row(
+                children: [
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          'Total in accounts',
+                          style: theme.textTheme.labelMedium,
+                        ),
+                        const SizedBox(height: AppSpacing.xs),
+                        FittedBox(
+                          fit: BoxFit.scaleDown,
+                          alignment: Alignment.centerLeft,
+                          child: Text(
                             CurrencyFormatter.format(
                               total,
                               currencyCode: currency,
                             ),
                             key: const Key('accounts-total'),
+                            maxLines: 1,
                             style: theme.textTheme.headlineSmall,
                           ),
-                        ],
-                      ),
-                    ),
-                    if (accounts.length > 1)
-                      FilledButton.tonalIcon(
-                        onPressed: () => showTransferForm(context),
-                        icon: const Icon(Icons.swap_horiz_rounded),
-                        label: const Text('Transfer'),
-                      ),
-                  ],
-                ),
-              ),
-              const SizedBox(height: AppSpacing.xl),
-              const SectionLabel('Your accounts'),
-              AppCard(
-                padding: const EdgeInsets.symmetric(vertical: AppSpacing.xs),
-                child: Column(
-                  children: [
-                    for (var i = 0; i < accounts.length; i++) ...[
-                      if (i > 0) const Divider(height: 1),
-                      AccountBalanceTile(
-                        account: accounts[i],
-                        balance: balances[accounts[i].id] ?? 0,
-                        currency: currency,
-                        onTap: () =>
-                            showAccountForm(context, existing: accounts[i]),
-                      ),
-                    ],
-                  ],
-                ),
-              ),
-              if (transfers.isNotEmpty) ...[
-                const SizedBox(height: AppSpacing.xl),
-                const SectionLabel('Transfers'),
-                AppCard(
-                  padding: const EdgeInsets.symmetric(
-                    vertical: AppSpacing.xs,
-                  ),
-                  child: Column(
-                    children: [
-                      for (var i = 0; i < transfers.length; i++) ...[
-                        if (i > 0) const Divider(height: 1),
-                        _TransferTile(
-                          transfer: transfers[i],
-                          currency: currency,
                         ),
                       ],
-                    ],
+                    ),
                   ),
-                ),
-              ],
-            ],
-          );
-        },
+                  if (accounts.length > 1)
+                    FilledButton.tonalIcon(
+                      onPressed: () => showTransferForm(context),
+                      icon: const Icon(Icons.swap_horiz_rounded),
+                      label: const Text('Transfer'),
+                    ),
+                ],
+              ),
+            ),
+            const SizedBox(height: AppSpacing.md),
+            AppCard(
+              padding: const EdgeInsets.symmetric(vertical: AppSpacing.xs),
+              child: Column(
+                children: [
+                  for (var i = 0; i < accounts.length; i++) ...[
+                    if (i > 0) const Divider(height: 1),
+                    AccountBalanceTile(
+                      account: accounts[i],
+                      balance: balances[accounts[i].id] ?? 0,
+                      currency: currency,
+                      onTap: () =>
+                          showAccountForm(context, existing: accounts[i]),
+                    ),
+                  ],
+                ],
+              ),
+            ),
+            Align(
+              alignment: Alignment.centerLeft,
+              child: TextButton.icon(
+                key: const Key('add-account'),
+                onPressed: () => showAccountForm(context),
+                icon: const Icon(Icons.add_rounded),
+                label: const Text('Add account'),
+              ),
+            ),
+          ],
+        );
+      },
+    );
+
+    return Scaffold(
+      appBar: AppBar(title: const Text('Accounts & cards')),
+      body: ListView(
+        padding: const EdgeInsets.fromLTRB(
+          AppSpacing.gutter,
+          AppSpacing.sm,
+          AppSpacing.gutter,
+          AppSpacing.scrollBottom,
+        ),
+        children: [
+          const SectionLabel('Your accounts'),
+          accountsPart,
+          const SizedBox(height: AppSpacing.lg),
+          SectionLabel('Credit cards', key: _cardsKey),
+          const CreditCardsSection(),
+          if (transfers.isNotEmpty) ...[
+            const SizedBox(height: AppSpacing.lg),
+            const SectionLabel('Transfers'),
+            AppCard(
+              padding: const EdgeInsets.symmetric(vertical: AppSpacing.xs),
+              child: Column(
+                children: [
+                  for (var i = 0; i < transfers.length; i++) ...[
+                    if (i > 0) const Divider(height: 1),
+                    _TransferTile(transfer: transfers[i], currency: currency),
+                  ],
+                ],
+              ),
+            ),
+          ],
+        ],
       ),
     );
   }
@@ -403,13 +445,13 @@ class _AccountFormSheetState extends ConsumerState<_AccountFormSheet> {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
-    final currency = ref.watch(settingsProvider).currency;
+    final currency = ref.watch(settingsProvider.select((s) => s.currency));
     return Padding(
       padding: EdgeInsets.only(
         left: AppSpacing.xl,
         right: AppSpacing.xl,
         top: AppSpacing.sm,
-        bottom: MediaQuery.of(context).viewInsets.bottom + AppSpacing.xl,
+        bottom: MediaQuery.viewInsetsOf(context).bottom + AppSpacing.xl,
       ),
       child: SingleChildScrollView(
         child: Column(
@@ -626,7 +668,7 @@ class _TransferFormSheetState extends ConsumerState<_TransferFormSheet> {
     final theme = Theme.of(context);
     final accounts = ref.watch(accountsStreamProvider).asData?.value ?? [];
     final lookup = ref.watch(accountLookupProvider);
-    final currency = ref.watch(settingsProvider).currency;
+    final currency = ref.watch(settingsProvider.select((s) => s.currency));
     _from ??= accounts.isNotEmpty ? accounts.first.id : null;
     _to ??= accounts.length > 1 ? accounts[1].id : null;
 
@@ -635,7 +677,7 @@ class _TransferFormSheetState extends ConsumerState<_TransferFormSheet> {
         left: AppSpacing.xl,
         right: AppSpacing.xl,
         top: AppSpacing.sm,
-        bottom: MediaQuery.of(context).viewInsets.bottom + AppSpacing.xl,
+        bottom: MediaQuery.viewInsetsOf(context).bottom + AppSpacing.xl,
       ),
       child: SingleChildScrollView(
         child: Column(

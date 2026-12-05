@@ -23,14 +23,14 @@ import {runAs} from "./runtime";
 
 /** Rows importable per calendar month: the plan's monthly total. */
 export const MONTHLY_IMPORT_ROWS: Record<string, number> = {
-  free: 420,
-  basic: 1800,
-  standard: 3600,
-  premium: 6000,
+  free: 600,
+  basic: 1500,
+  standard: 3000,
+  premium: 9000,
 };
 
 /** Most rows accepted in one call. */
-export const MAX_ROWS_PER_CALL = 6000;
+export const MAX_ROWS_PER_CALL = 9000;
 
 export interface CsvRow {
   type: "income" | "expense";

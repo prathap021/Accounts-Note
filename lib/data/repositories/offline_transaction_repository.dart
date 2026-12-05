@@ -154,7 +154,9 @@ class OfflineTransactionRepository {
   ///
   /// [cashOnly] drops anything charged to a credit card, which is what the
   /// dashboard wants: a card swipe is debt, not cash out. Off by default so
-  /// reports and budgets keep totalling every transaction.
+  /// reports and budgets keep totalling every purchase — and then a card
+  /// bill payment is left out instead, since the purchases it pays for are
+  /// already counted.
   Map<TransactionType, double> sumByType({
     required DateTime start,
     required DateTime end,
@@ -163,7 +165,7 @@ class OfflineTransactionRepository {
     double income = 0, expense = 0;
     for (final t in store.getAll()) {
       if (t.date.isBefore(start) || t.date.isAfter(end)) continue;
-      if (cashOnly && t.isOnCard) continue;
+      if (cashOnly ? t.isOnCard : t.isCardSettlement) continue;
       if (t.type == TransactionType.income) {
         income += t.amount;
       } else {
@@ -202,7 +204,7 @@ class OfflineTransactionRepository {
     for (final t in store.getAll()) {
       if (t.type != type) continue;
       if (t.date.isBefore(start) || t.date.isAfter(end)) continue;
-      if (cashOnly && t.isOnCard) continue;
+      if (cashOnly ? t.isOnCard : t.isCardSettlement) continue;
       totals[t.categoryName] = (totals[t.categoryName] ?? 0) + t.amount;
     }
     return totals;

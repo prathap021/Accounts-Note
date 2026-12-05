@@ -24,6 +24,11 @@ enum BillingPeriod {
 /// - `PLAN_BY_PRODUCT` in `functions/src/subscriptions.ts`, which maps a
 ///   store product to the plan written on the user's profile.
 enum SubscriptionPlan {
+  // Priced so anyone can use the app: the free allowance covers everyday
+  // personal use (most people log a handful of entries a day, and 20 leaves
+  // room to catch up on a missed day), and paid plans are for the people who
+  // log far more, such as a family's shared ledger or a small shop. Yearly
+  // costs about eight months, a saving of over 30%.
   free(
     title: 'Free',
     productId: null,
@@ -32,37 +37,45 @@ enum SubscriptionPlan {
     inrPriceLabel: '₹0',
     yearlyPriceLabel: '\$0',
     inrYearlyPriceLabel: '₹0',
-    dailyLimit: 14,
+    yearlySavingLabel: '\$0',
+    inrYearlySavingLabel: '₹0',
+    dailyLimit: 20,
   ),
   basic(
     title: 'Basic',
     productId: 'accounts_note_basic_monthly',
     yearlyProductId: 'accounts_note_basic_yearly',
-    priceLabel: '\$1',
-    inrPriceLabel: '₹99',
-    yearlyPriceLabel: '\$11',
-    inrYearlyPriceLabel: '₹1,089',
-    dailyLimit: 60,
+    priceLabel: '\$0.99',
+    inrPriceLabel: '₹49',
+    yearlyPriceLabel: '\$7.99',
+    inrYearlyPriceLabel: '₹399',
+    yearlySavingLabel: '\$3.89',
+    inrYearlySavingLabel: '₹189',
+    dailyLimit: 50,
   ),
   standard(
     title: 'Standard',
     productId: 'accounts_note_standard_monthly',
     yearlyProductId: 'accounts_note_standard_yearly',
-    priceLabel: '\$2',
-    inrPriceLabel: '₹199',
-    yearlyPriceLabel: '\$23',
-    inrYearlyPriceLabel: '₹2,289',
-    dailyLimit: 120,
+    priceLabel: '\$1.99',
+    inrPriceLabel: '₹99',
+    yearlyPriceLabel: '\$15.99',
+    inrYearlyPriceLabel: '₹799',
+    yearlySavingLabel: '\$7.89',
+    inrYearlySavingLabel: '₹389',
+    dailyLimit: 100,
   ),
   premium(
     title: 'Premium',
     productId: 'accounts_note_premium_monthly',
     yearlyProductId: 'accounts_note_premium_yearly',
-    priceLabel: '\$3',
-    inrPriceLabel: '₹299',
-    yearlyPriceLabel: '\$35',
-    inrYearlyPriceLabel: '₹3,489',
-    dailyLimit: 200,
+    priceLabel: '\$2.99',
+    inrPriceLabel: '₹199',
+    yearlyPriceLabel: '\$23.99',
+    inrYearlyPriceLabel: '₹1,499',
+    yearlySavingLabel: '\$11.89',
+    inrYearlySavingLabel: '₹889',
+    dailyLimit: 300,
   );
 
   const SubscriptionPlan({
@@ -73,6 +86,8 @@ enum SubscriptionPlan {
     required this.inrPriceLabel,
     required this.yearlyPriceLabel,
     required this.inrYearlyPriceLabel,
+    required this.yearlySavingLabel,
+    required this.inrYearlySavingLabel,
     required this.dailyLimit,
   });
 
@@ -82,7 +97,7 @@ enum SubscriptionPlan {
   /// Connect. Both stores use the same id. Null for [free].
   final String? productId;
 
-  /// The yearly one, priced at twelve months less $1 (₹99 in India).
+  /// The yearly one, priced at about eight months.
   final String? yearlyProductId;
 
   /// The monthly list price in US dollars. Shown when the store's own
@@ -94,13 +109,22 @@ enum SubscriptionPlan {
   /// The monthly list price in India.
   final String inrPriceLabel;
 
-  /// The yearly list prices: 12 × monthly, less $1 / ₹99.
+  /// The yearly list prices.
   final String yearlyPriceLabel;
   final String inrYearlyPriceLabel;
 
-  /// What a yearly plan saves over twelve monthly payments, by list price.
-  static String yearlySaving(String currency) =>
-      currency == 'INR' ? '₹99' : '\$1';
+  /// What the yearly list price saves over twelve monthly ones.
+  final String yearlySavingLabel;
+  final String inrYearlySavingLabel;
+
+  /// The headline saving on the billing switch: every plan's yearly price
+  /// saves over 30% on twelve monthly payments, in rupees and in dollars.
+  static String yearlySaving(String currency) => 'over 30%';
+
+  /// This plan's yearly saving at list prices, in rupees for INR and
+  /// dollars otherwise, until the store's own prices have loaded.
+  String listYearlySaving(String currency) =>
+      currency == 'INR' ? inrYearlySavingLabel : yearlySavingLabel;
 
   /// Entries (income and expense together) allowed per day.
   final int dailyLimit;

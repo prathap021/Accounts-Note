@@ -70,25 +70,25 @@ void main() {
     Future<DailyLimitReached?> check(TransactionType type) =>
         container.read(dailyLimitCheckerProvider).check(type);
 
-    test('a free user can add 14 a day, income and expense together', () async {
-      await setUsage(income: 6, expense: 7);
+    test('a free user can add 20 a day, income and expense together', () async {
+      await setUsage(income: 9, expense: 10);
       expect(await check(TransactionType.expense), isNull);
-      await setUsage(income: 6, expense: 8);
+      await setUsage(income: 9, expense: 11);
       final blocked = await check(TransactionType.income);
       expect(blocked, isNotNull);
       expect(blocked!.plan, SubscriptionPlan.free);
-      expect(blocked.limit, 14);
+      expect(blocked.limit, 20);
     });
 
-    test('all 14 may be of one type', () async {
-      await setUsage(expense: 13);
+    test('all 20 may be of one type', () async {
+      await setUsage(expense: 19);
       expect(await check(TransactionType.expense), isNull);
-      await setUsage(expense: 14);
+      await setUsage(expense: 20);
       expect(await check(TransactionType.expense), isNotNull);
     });
 
     test('entries not uploaded yet count too', () async {
-      await setUsage(income: 6, expense: 6);
+      await setUsage(income: 9, expense: 9);
       final local = container.read(dailyUsageStoreProvider);
       await local.recordCreated(uid, todayKey(), TransactionType.income);
       await local.recordCreated(uid, todayKey(), TransactionType.income);
@@ -97,13 +97,13 @@ void main() {
 
     test('a paid plan raises the limit', () async {
       await backend.grant(uid, SubscriptionPlan.basic);
-      await setUsage(income: 14);
+      await setUsage(income: 20);
       await settle();
       expect(await check(TransactionType.income), isNull);
-      await setUsage(income: 30, expense: 30);
+      await setUsage(income: 25, expense: 25);
       final blocked = await check(TransactionType.income);
       expect(blocked?.plan, SubscriptionPlan.basic);
-      expect(blocked?.limit, 60);
+      expect(blocked?.limit, 50);
     });
 
     test('an expired plan is back on the free limit', () async {
@@ -112,7 +112,7 @@ void main() {
         SubscriptionPlan.premium,
         validFor: const Duration(days: -1),
       );
-      await setUsage(expense: 14);
+      await setUsage(expense: 20);
       await settle();
       expect(
         (await check(TransactionType.expense))?.plan,
@@ -145,7 +145,7 @@ void main() {
       await start();
       final ui = container.read(subscriptionControllerProvider);
       expect(ui.storeAvailable, isTrue);
-      expect(ui.priceFor(SubscriptionPlan.standard), '\$2.00');
+      expect(ui.priceFor(SubscriptionPlan.standard), '\$1.99');
     });
 
     test('a purchase is verified, then confirmed to the store', () async {
@@ -183,14 +183,14 @@ void main() {
         container
             .read(subscriptionControllerProvider)
             .priceFor(SubscriptionPlan.standard),
-        '\$23.00',
+        '\$15.99',
       );
       expect(
         container
             .read(subscriptionControllerProvider)
             .yearlySavingFor(SubscriptionPlan.standard),
-        '\$1.00',
-        reason: 'worked out from the store prices: 12 × \$2 − \$23',
+        '\$7.89',
+        reason: 'worked out from the store prices: 12 × \$1.99 − \$15.99',
       );
       await controller.buy(SubscriptionPlan.standard);
       await settle();

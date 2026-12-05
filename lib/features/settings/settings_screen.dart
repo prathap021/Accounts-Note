@@ -12,13 +12,12 @@ import 'package:url_launcher/url_launcher.dart';
 import '../../core/constants/app_constants.dart';
 import '../../core/constants/currencies.dart';
 import '../../core/services/app_review_service.dart';
-import '../../core/services/app_update_service.dart';
 import '../../core/theme/app_theme.dart';
 import '../../core/theme/responsive.dart';
 import '../../core/utils/greeting.dart';
 import '../../widgets/user_avatar.dart';
 import '../lock/pin_setup_sheet.dart';
-import 'backup_flow.dart';
+import '../subscription/subscription_screen.dart' show planLook;
 import 'clear_data_flow.dart';
 import '../../core/utils/currency_formatter.dart';
 import '../../core/utils/snackbar_helper.dart';
@@ -320,6 +319,7 @@ class SettingsScreen extends ConsumerWidget {
             saving: saving,
             onEditName: saving ? null : () => _editName(context, ref, name),
             onChangePhoto: saving ? null : () => _changePhoto(context, ref),
+            onOpenPlan: () => context.push('/subscription'),
           ),
           const SizedBox(height: AppSpacing.xxl),
           const SectionLabel('Preferences'),
@@ -331,25 +331,22 @@ class SettingsScreen extends ConsumerWidget {
                 subtitle: 'Income and expense categories',
                 onTap: () => context.push('/categories'),
               ),
+              // Credit cards are managed inside Accounts, with their
+              // outstanding and bill payments.
               _SettingsTile(
                 icon: Icons.account_balance_outlined,
                 title: 'Accounts',
-                subtitle: switch (accountCount) {
-                  0 => 'Cash, bank, UPI and wallets, and transfers',
-                  1 => '1 account',
-                  _ => '$accountCount accounts',
-                },
+                subtitle: accountCount == 0 && cardCount == 0
+                    ? 'Cash, bank, UPI, wallets and credit cards'
+                    : [
+                        if (accountCount > 0)
+                          accountCount == 1
+                              ? '1 account'
+                              : '$accountCount accounts',
+                        if (cardCount > 0)
+                          cardCount == 1 ? '1 card' : '$cardCount cards',
+                      ].join(' · '),
                 onTap: () => context.push('/accounts'),
-              ),
-              _SettingsTile(
-                icon: Icons.credit_card_rounded,
-                title: 'Credit cards',
-                subtitle: switch (cardCount) {
-                  0 => 'Add the cards you pay with',
-                  1 => '1 card',
-                  _ => '$cardCount cards',
-                },
-                onTap: () => context.push('/credit-cards'),
               ),
               _SettingsTile(
                 icon: Icons.payments_outlined,
@@ -375,21 +372,7 @@ class SettingsScreen extends ConsumerWidget {
             ],
           ),
           const SizedBox(height: AppSpacing.xl),
-          const SectionLabel('Subscription'),
-          _SettingsGroup(
-            children: [
-              _SettingsTile(
-                icon: Icons.workspace_premium_rounded,
-                title: 'Subscription',
-                subtitle: '${plan.title} · '
-                    '${NumberFormat.decimalPattern().format(plan.monthlyLimit)} '
-                    'transactions a month',
-                onTap: () => context.push('/subscription'),
-              ),
-            ],
-          ),
-          const SizedBox(height: AppSpacing.xl),
-          const SectionLabel('Automation'),
+          const SectionLabel('Reminders & recurring'),
           _SettingsGroup(
             children: [
               _SettingsTile(
@@ -399,32 +382,6 @@ class SettingsScreen extends ConsumerWidget {
                 onTap: () => context.push('/recurring'),
               ),
               const _NotificationToggles(),
-            ],
-          ),
-          const SizedBox(height: AppSpacing.xl),
-          const SectionLabel('Backup'),
-          _SettingsGroup(
-            children: [
-              _SettingsTile(
-                icon: Icons.cloud_download_outlined,
-                title: 'Back up now',
-                subtitle:
-                    'Save every transaction, category, card and budget to a file',
-                onTap: () => runBackup(context, ref),
-              ),
-              _SettingsTile(
-                icon: Icons.upload_file_rounded,
-                title: 'Import a backup',
-                subtitle:
-                    'Add a backup to this account, e.g. from your other account',
-                onTap: () => runImport(context, ref),
-              ),
-              _SettingsTile(
-                icon: Icons.table_view_rounded,
-                title: 'Import from CSV',
-                subtitle: 'Entries from another app or a bank statement',
-                onTap: () => runCsvImport(context, ref),
-              ),
             ],
           ),
           const SizedBox(height: AppSpacing.xl),
@@ -441,18 +398,16 @@ class SettingsScreen extends ConsumerWidget {
                   onTap: () =>
                       ref.read(appReviewServiceProvider).openStorePage(),
                 ),
-              if (ref.watch(inAppUpdateSupportedProvider))
-                _SettingsTile(
-                  icon: Icons.system_update_rounded,
-                  title: 'Check for updates',
-                  subtitle: switch (ref.watch(appUpdateControllerProvider).phase) {
-                    UpdatePhase.checking => 'Checking…',
-                    UpdatePhase.downloading => 'Downloading the update…',
-                    UpdatePhase.readyToInstall => 'Update ready: tap to restart',
-                    _ => 'Get the latest version from Google Play',
-                  },
-                  onTap: () => _checkForUpdates(context, ref),
+              _SettingsTile(
+                icon: Icons.mail_outline_rounded,
+                title: 'Send feedback',
+                subtitle: 'Report a problem or suggest an idea',
+                onTap: () => _openUrl(
+                  context,
+                  'mailto:${AppLinks.supportEmail}'
+                  '?subject=${Uri.encodeComponent('Accounts Note feedback')}',
                 ),
+              ),
               _SettingsTile(
                 icon: Icons.privacy_tip_outlined,
                 title: 'Privacy policy',
@@ -460,21 +415,10 @@ class SettingsScreen extends ConsumerWidget {
                 onTap: () => _openUrl(context, AppLinks.privacyPolicy),
               ),
               _SettingsTile(
-                icon: Icons.code_rounded,
-                title: 'Source code',
-                subtitle: 'github.com/prathap021/Accounts-Note',
-                onTap: () => _openUrl(context, AppLinks.githubRepo),
-              ),
-              _SettingsTile(
-                icon: Icons.bug_report_outlined,
-                title: 'Report an issue',
-                subtitle: 'Bugs, ideas, and feedback',
-                onTap: () => _openUrl(context, '${AppLinks.githubRepo}/issues'),
-              ),
-              const _SettingsTile(
-                icon: Icons.balance_outlined,
-                title: 'License',
-                subtitle: '${AppLinks.license} · Free to use, fork, and share',
+                icon: Icons.description_outlined,
+                title: 'Terms of use',
+                subtitle: 'Plans, billing and using the app',
+                onTap: () => _openUrl(context, AppLinks.termsOfUse),
               ),
             ],
           ),
@@ -492,6 +436,12 @@ class SettingsScreen extends ConsumerWidget {
                 onTap: () => runClearAllData(context, ref),
               ),
               _SettingsTile(
+                icon: Icons.person_remove_outlined,
+                title: 'Delete account',
+                subtitle: 'Close your account and erase its data',
+                onTap: () => _openUrl(context, AppLinks.deleteAccount),
+              ),
+              _SettingsTile(
                 icon: Icons.logout_rounded,
                 title: 'Log out',
                 subtitle: 'Sign out on this device',
@@ -504,27 +454,6 @@ class SettingsScreen extends ConsumerWidget {
         ],
       ),
     );
-  }
-
-  Future<void> _checkForUpdates(BuildContext context, WidgetRef ref) async {
-    final updates = ref.read(appUpdateControllerProvider.notifier);
-    if (ref.read(appUpdateControllerProvider).phase ==
-        UpdatePhase.readyToInstall) {
-      await updates.install();
-      return;
-    }
-    await updates.checkNow();
-    if (!context.mounted) return;
-    final message = switch (ref.read(appUpdateControllerProvider).phase) {
-      UpdatePhase.upToDate => "You're on the latest version.",
-      UpdatePhase.downloading =>
-        'Downloading the update. You can keep using the app.',
-      UpdatePhase.readyToInstall => 'The update is ready to install.',
-      UpdatePhase.unavailable =>
-        'Updates are only available for the Google Play version of the app.',
-      _ => null,
-    };
-    if (message != null) SnackbarHelper.showSuccess(context, message);
   }
 
   Future<void> _confirmSignOut(
@@ -562,6 +491,7 @@ class _ProfileCard extends StatelessWidget {
   final bool saving;
   final VoidCallback? onEditName;
   final VoidCallback? onChangePhoto;
+  final VoidCallback onOpenPlan;
 
   const _ProfileCard({
     required this.name,
@@ -571,6 +501,7 @@ class _ProfileCard extends StatelessWidget {
     required this.saving,
     required this.onEditName,
     required this.onChangePhoto,
+    required this.onOpenPlan,
   });
 
   @override
@@ -583,141 +514,217 @@ class _ProfileCard extends StatelessWidget {
     // user's name and address stay the loudest thing here.
     return AppCard(
       padding: const EdgeInsets.all(AppSpacing.xl),
-      child: Row(
-        crossAxisAlignment: CrossAxisAlignment.center,
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          Stack(
+          Row(
+            crossAxisAlignment: CrossAxisAlignment.center,
             children: [
-              Container(
-                padding: EdgeInsets.all(3.rr),
-                decoration: BoxDecoration(
-                  shape: BoxShape.circle,
-                  // Thin brand ring instead of a coloured background.
-                  border: Border.all(
-                    color: scheme.primary.withValues(alpha: 0.35),
-                    width: 2,
-                  ),
-                ),
-                child: Material(
-                  color: Colors.transparent,
-                  child: InkWell(
-                    onTap: onChangePhoto,
-                    customBorder: const CircleBorder(),
-                    child: UserAvatar(
-                      radius: 30.rr,
-                      photoUrl: photoUrl,
-                      name: name,
-                      email: email,
-                      backgroundColor: scheme.primary.withValues(alpha: 0.12),
-                      textStyle: theme.textTheme.headlineSmall?.copyWith(
-                        color: scheme.primary,
-                        fontWeight: FontWeight.w800,
-                      ),
-                    ),
-                  ),
-                ),
-              ),
-              Positioned(
-                right: 0,
-                bottom: 0,
-                child: Material(
-                  color: scheme.primary,
-                  shape: CircleBorder(
-                    side: BorderSide(color: scheme.surfaceContainer, width: 2),
-                  ),
-                  clipBehavior: Clip.antiAlias,
-                  child: InkWell(
-                    onTap: onChangePhoto,
-                    child: Padding(
-                      padding: EdgeInsets.all(5.rr),
-                      child: Icon(
-                        Icons.camera_alt_rounded,
-                        size: 13.rr,
-                        color: scheme.onPrimary,
-                      ),
-                    ),
-                  ),
-                ),
-              ),
-            ],
-          ),
-          const SizedBox(width: AppSpacing.lg),
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(
-                  name,
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: theme.textTheme.titleMedium,
-                ),
-                if (email != null) ...[
-                  const SizedBox(height: 2),
-                  Text(
-                    email!,
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: theme.textTheme.bodySmall?.copyWith(
-                      color: scheme.onSurfaceVariant,
-                    ),
-                  ),
-                ],
-                if (plan.isPaid) ...[
-                  const SizedBox(height: AppSpacing.sm),
+              Stack(
+                children: [
                   Container(
-                    padding: const EdgeInsets.symmetric(
-                      horizontal: AppSpacing.md,
-                      vertical: 4,
-                    ),
+                    padding: EdgeInsets.all(3.rr),
                     decoration: BoxDecoration(
-                      color: AppColors.income.withValues(alpha: 0.12),
-                      borderRadius: BorderRadius.circular(AppRadii.pill),
+                      shape: BoxShape.circle,
+                      // Thin brand ring instead of a coloured background.
+                      border: Border.all(
+                        color: scheme.primary.withValues(alpha: 0.35),
+                        width: 2,
+                      ),
                     ),
-                    child: Row(
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        Icon(Icons.workspace_premium_rounded,
-                            size: 11.rr, color: AppColors.income),
-                        const SizedBox(width: 5),
-                        Text(
-                          plan.title,
-                          style: theme.textTheme.labelSmall?.copyWith(
-                            color: AppColors.income,
-                            fontWeight: FontWeight.w700,
+                    child: Material(
+                      color: Colors.transparent,
+                      child: InkWell(
+                        onTap: onChangePhoto,
+                        customBorder: const CircleBorder(),
+                        child: UserAvatar(
+                          radius: 30.rr,
+                          photoUrl: photoUrl,
+                          name: name,
+                          email: email,
+                          backgroundColor: scheme.primary.withValues(alpha: 0.12),
+                          textStyle: theme.textTheme.headlineSmall?.copyWith(
+                            color: scheme.primary,
+                            fontWeight: FontWeight.w800,
                           ),
                         ),
-                      ],
+                      ),
+                    ),
+                  ),
+                  Positioned(
+                    right: 0,
+                    bottom: 0,
+                    child: Material(
+                      color: scheme.primary,
+                      shape: CircleBorder(
+                        side: BorderSide(color: scheme.surfaceContainer, width: 2),
+                      ),
+                      clipBehavior: Clip.antiAlias,
+                      child: InkWell(
+                        onTap: onChangePhoto,
+                        child: Padding(
+                          padding: EdgeInsets.all(5.rr),
+                          child: Icon(
+                            Icons.camera_alt_rounded,
+                            size: 13.rr,
+                            color: scheme.onPrimary,
+                          ),
+                        ),
+                      ),
                     ),
                   ),
                 ],
-                const SizedBox(height: AppSpacing.sm),
-                TextButton.icon(
-                  onPressed: onEditName,
-                  style: TextButton.styleFrom(
-                    padding: EdgeInsets.zero,
-                    visualDensity: VisualDensity.compact,
-                    tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+              ),
+              const SizedBox(width: AppSpacing.lg),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      name,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: theme.textTheme.titleMedium,
+                    ),
+                    if (email != null) ...[
+                      const SizedBox(height: 2),
+                      Text(
+                        email!,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: theme.textTheme.bodySmall?.copyWith(
+                          color: scheme.onSurfaceVariant,
+                        ),
+                      ),
+                    ],
+                    const SizedBox(height: AppSpacing.sm),
+                    TextButton.icon(
+                      onPressed: onEditName,
+                      style: TextButton.styleFrom(
+                        padding: EdgeInsets.zero,
+                        visualDensity: VisualDensity.compact,
+                        tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                      ),
+                      icon: Icon(Icons.edit_outlined, size: 15.rr),
+                      label: const Text('Edit name'),
+                    ),
+                  ],
+                ),
+              ),
+              if (saving)
+                Padding(
+                  padding: const EdgeInsets.only(left: AppSpacing.sm),
+                  child: SizedBox(
+                    width: 20.rr,
+                    height: 20.rr,
+                    child: CircularProgressIndicator(
+                      strokeWidth: 2,
+                      color: scheme.primary,
+                    ),
                   ),
-                  icon: Icon(Icons.edit_outlined, size: 15.rr),
-                  label: const Text('Edit name'),
+                ),
+            ],
+          ),
+          const SizedBox(height: AppSpacing.lg),
+          _PlanStrip(plan: plan, onTap: onOpenPlan),
+        ],
+      ),
+    );
+  }
+}
+
+/// The user's plan on the profile card, as a small gradient card: the plan,
+/// what it allows, and the way to upgrade or manage it. Teal on the Free
+/// plan; a paid plan's own colours once subscribed.
+class _PlanStrip extends StatelessWidget {
+  const _PlanStrip({required this.plan, required this.onTap});
+
+  final SubscriptionPlan plan;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final look = planLook(plan);
+    final limit = NumberFormat.decimalPattern().format(plan.monthlyLimit);
+    final radius = BorderRadius.circular(AppRadii.card);
+    final soft = Colors.white.withValues(alpha: 0.8);
+
+    return Material(
+      color: Colors.transparent,
+      child: Ink(
+        decoration: BoxDecoration(
+          gradient: LinearGradient(
+            begin: Alignment.topLeft,
+            end: Alignment.bottomRight,
+            colors: look.gradient,
+          ),
+          borderRadius: radius,
+        ),
+        child: InkWell(
+          key: const Key('profile-plan'),
+          onTap: onTap,
+          borderRadius: radius,
+          child: Padding(
+            padding: const EdgeInsets.fromLTRB(
+              AppSpacing.md,
+              AppSpacing.md,
+              AppSpacing.sm,
+              AppSpacing.md,
+            ),
+            child: Row(
+              children: [
+                Container(
+                  width: 40.rr,
+                  height: 40.rr,
+                  decoration: BoxDecoration(
+                    color: Colors.white.withValues(alpha: 0.18),
+                    borderRadius: BorderRadius.circular(12),
+                  ),
+                  child: Icon(look.icon, color: Colors.white, size: 22.rr),
+                ),
+                const SizedBox(width: AppSpacing.md),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        '${plan.title} plan',
+                        style: theme.textTheme.titleSmall?.copyWith(
+                          color: Colors.white,
+                          fontWeight: FontWeight.w800,
+                        ),
+                      ),
+                      const SizedBox(height: 2),
+                      Text(
+                        '$limit entries a month',
+                        style: theme.textTheme.bodySmall?.copyWith(color: soft),
+                      ),
+                    ],
+                  ),
+                ),
+                const SizedBox(width: AppSpacing.sm),
+                Container(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 14,
+                    vertical: 8,
+                  ),
+                  decoration: BoxDecoration(
+                    color: Colors.white,
+                    borderRadius: BorderRadius.circular(AppRadii.pill),
+                  ),
+                  child: Text(
+                    plan.isPaid ? 'Manage' : 'Upgrade',
+                    style: theme.textTheme.labelLarge?.copyWith(
+                      color: look.gradient.last,
+                      fontWeight: FontWeight.w800,
+                    ),
+                  ),
                 ),
               ],
             ),
           ),
-          if (saving)
-            Padding(
-              padding: const EdgeInsets.only(left: AppSpacing.sm),
-              child: SizedBox(
-                width: 20.rr,
-                height: 20.rr,
-                child: CircularProgressIndicator(
-                  strokeWidth: 2,
-                  color: scheme.primary,
-                ),
-              ),
-            ),
-        ],
+        ),
       ),
     );
   }
@@ -1023,10 +1030,10 @@ class _CurrencyPickerSheetState extends State<_CurrencyPickerSheet> {
     return SafeArea(
       child: Padding(
         padding: EdgeInsets.only(
-          bottom: MediaQuery.of(context).viewInsets.bottom,
+          bottom: MediaQuery.viewInsetsOf(context).bottom,
         ),
         child: SizedBox(
-          height: MediaQuery.of(context).size.height * 0.8,
+          height: MediaQuery.sizeOf(context).height * 0.8,
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [

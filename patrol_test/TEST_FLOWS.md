@@ -43,7 +43,7 @@ for; see the README.)
 | Currency | INR (₹) unless the flow changes it |
 | Network | Online unless the flow switches it off |
 | "Cloud" | In-memory fakes of Firebase Auth and Firestore. Nothing reaches the real project |
-| Store | A fake app store selling the three plans at $1.00, $2.00 and $3.00 (a dollar storefront). Purchases go through at once, and a fake verifier writes the plan to the profile the way the `verifySubscription` Cloud Function does |
+| Store | A fake app store selling the three plans at $0.99, $1.99 and $2.99 (a dollar storefront). Purchases go through at once, and a fake verifier writes the plan to the profile the way the `verifySubscription` Cloud Function does |
 
 Seeded transactions are written to the cloud before launch, as if logged
 on another device. The app pulls them down through its normal sync.
@@ -91,8 +91,7 @@ on another device. The app pulls them down through its normal sync.
 | [SET-03](#set-03--edit-display-name) | Edit display name | `settings_test.dart` | |
 | [SET-04](#set-04--log-out-and-restore-from-the-cloud) | Log out and restore from the cloud | `settings_test.dart` | |
 | [SET-05](#set-05--any-play-currency-found-by-search) | Any Play currency, found by search | `settings_test.dart` | |
-| [SET-06](#set-06--rate-the-app-and-check-for-updates) | Rate the app and check for updates | `settings_test.dart` | |
-| [SET-07](#set-07--move-transactions-to-another-account-with-a-backup) | Move transactions to another account with a backup | `settings_test.dart` | |
+| [SET-06](#set-06--rate-feedback-and-the-policies) | Rate, feedback and the policies | `settings_test.dart` | |
 | [NAV-01](#nav-01--bottom-navigation-tabs) | Bottom navigation tabs | `navigation_reports_test.dart` | |
 | [NAV-02](#nav-02--android-back-from-a-tab) | Android back from a tab | `navigation_reports_test.dart` | ✓ |
 | [NAV-03](#nav-03--android-back-from-a-pushed-screen) | Android back from a pushed screen | `navigation_reports_test.dart` | ✓ |
@@ -121,7 +120,6 @@ on another device. The app pulls them down through its normal sync.
 | [ACC-02](#acc-02--an-expense-from-an-account) | An expense from an account | `accounts_test.dart` | |
 | [INS-01](#ins-01--spending-by-category-tap-through-and-day) | Spending by category, tap-through, and Day | `insights_test.dart` | |
 | [INS-02](#ins-02--receipt-photo) | Receipt photo | `insights_test.dart` | |
-| [INS-03](#ins-03--import-from-csv) | Import from CSV | `insights_test.dart` | |
 | [INS-04](#ins-04--the-dashboard-chart-shows-only-your-categories) | The dashboard chart shows only your categories | `insights_test.dart` | |
 
 71 flows in total. NAV-02 and NAV-03 are skipped automatically when not
@@ -461,7 +459,7 @@ All flows start signed in as Asha, with no cards.
 
 | # | Step | Expected |
 |---|---|---|
-| 1 | Profile → **Credit cards** | "No credit cards yet" |
+| 1 | Profile → **Accounts**, scroll to Credit cards | "Accounts & cards", with "No credit cards yet" |
 | 2 | **Add card** → paste `4111111111111111` into "Last 4 digits" | Field keeps only `4111` |
 | 3 | Name "HDFC Millennia", last 4 `4242`, limit 50000 → **Add card** | Card listed. Empty state gone, **Add card** button appears |
 
@@ -554,32 +552,13 @@ Settings (see [Bugs these flows found](#bugs-these-flows-found)).
 | 2 | Search "yen" → **Japanese Yen** | "Japanese Yen · ¥" |
 | 3 | Back to the dashboard | The balance reads "¥ 1,500", with no decimals, as the yen has none |
 
-### SET-06 · Rate the app and check for updates
+### SET-06 · Rate, feedback and the policies
 
-`settings_test.dart` › _About offers rating the app and checking for updates_
-
-| # | Step | Expected |
-|---|---|---|
-| 1 | Profile → About | "Rate Accounts Note" ("Leave a review on Google Play") and "Check for updates" |
-| 2 | Tap **Check for updates** | "Updates are only available for the Google Play version of the app.": the test build is not installed from Play |
-
-### SET-07 · Move transactions to another account with a backup
-
-`settings_test.dart` › _a backup moves every transaction into another account_
-**Starts from:** Asha signed in, with 25,000 salary ("October salary") and a 640 Food expense ("Groceries"); a second account, Ravi, exists.
+`settings_test.dart` › _About offers rating, feedback and the policies_
 
 | # | Step | Expected |
 |---|---|---|
-| 1 | Profile → **Back up now** | "Backup ready with 2 transactions."; the file `accounts_note_backup_<date>.json` goes to the share sheet |
-| 2 | **Log out** → sign in as Ravi | Ravi's empty dashboard |
-| 3 | Profile → **Import a backup** → pick the file | "Import this backup?" with "2 transactions" |
-| 4 | **Import** | "Imported 2 transactions." |
-| 5 | Open **Activity** | "October salary" and "Groceries" are in Ravi's account. _(cloud)_ Asha still has hers |
-
-The share sheet and file picker are the system's; a fake hands the shared
-file to the picker, and a fake server stands in for `createBackup` /
-`importBackup` (their signing and merging are tested on the Firestore
-emulator in `functions/test/`).
+| 1 | Profile → About | "Rate Accounts Note" ("Leave a review on Google Play"), "Send feedback", "Privacy policy", "Terms of use"; no "Check for updates" |
 
 ## 8. Navigation and reports
 
@@ -630,7 +609,7 @@ All flows start signed in as Asha.
 | 1 | Open **Reports** → tap **Custom** | The calendar, "Select report period" |
 | 2 | Close it without choosing | Still "This month so far" with ₹1,234.00 |
 | 3 | **Custom** → switch to typing → 1 March to 31 March last year → **Generate** | "Custom range", "1 Mar – 31 Mar" of last year, ₹15,000.00 and ₹6,000.00 (the last day counts in full); this month's ₹1,234.00 is not included |
-| 4 | Tap **Export report** | "Export report" for the period, "· 2 transactions", with PDF document, Excel spreadsheet and CSV file |
+| 4 | Tap **Export report** | "Export report" for the period, "· 2 transactions", with PDF document and Excel spreadsheet only |
 
 ## 9. Subscriptions and daily limits
 
@@ -641,16 +620,16 @@ rules that enforce the limits on the server are tested separately, in
 
 ### SUB-01 · Daily limit, then upgrade
 
-`subscriptions_test.dart` › _a free user gets 14 a day in any mix, then is offered the plans_
-**Starts from:** Free plan, 8 income and 5 expenses already counted today.
+`subscriptions_test.dart` › _a free user gets 20 a day in any mix, then is offered the plans_
+**Starts from:** Free plan, 11 income and 8 expenses already counted today.
 
 | # | Step | Expected |
 |---|---|---|
-| 1 | Add an expense: ₹450, Food | "Transaction added". That was the 14th, the last one free |
-| 2 | Tap **Add** → **Income** | "Daily limit reached", "You've added 14 of 14 entries today (income and expense together) on the Free plan. Upgrade for up to 200 a day…". The form does not open |
+| 1 | Add an expense: ₹450, Food | "Transaction added". That was the 20th, the last one free |
+| 2 | Tap **Add** → **Income** | "Daily limit reached", "You've added 20 of 20 entries today (income and expense together) on the Free plan. Upgrade for up to 300 a day…". The form does not open |
 | 3 | **Not now** → **Add** → **Expense** | "Daily limit reached" again: one allowance for both types |
 | 4 | **See plans** → **Subscribe** on Basic | "You're on Basic. Thank you!" |
-| 5 | Back, add an expense: ₹120, Transport | "Transaction added": Basic allows 60 a day |
+| 5 | Back, add an expense: ₹120, Transport | "Transaction added": Basic allows 50 a day |
 
 ### SUB-02 · Plans, status and today's use
 
@@ -659,11 +638,11 @@ rules that enforce the limits on the server are tested separately, in
 
 | # | Step | Expected |
 |---|---|---|
-| 1 | Settings → **Subscription** | "Free", "No subscription", today "7 of 14", "2 income · 5 expense" |
-| 2 | Scroll through the plans | Basic $1.00, Standard $2.00, Premium $3.00, each with its transactions a month (1,800, 3,600, 6,000), "Income or expense, in any mix" |
+| 1 | Settings → the plan on the profile card | "Free", "No subscription", today "7 of 20", "2 income · 5 expense" |
+| 2 | Scroll through the plans | Basic $0.99, Standard $1.99, Premium $2.99, each with its transactions a month (1,500, 3,000, 9,000), "Income or expense, in any mix" |
 | 3 | **Subscribe** on Premium | "You're on Premium. Thank you!". _(store)_ one purchase, acknowledged once verified |
-| 4 | Back to the top | "Renews on …", today "7 of 200" |
-| 5 | Back to Settings | The tile reads "Premium · 6,000 transactions a month" |
+| 4 | Back to the top | "Renews on …", today "7 of 300" |
+| 5 | Back to Settings | The profile card reads "Premium plan", "9,000 entries a month" |
 
 ### SUB-03 · Upgrade a plan
 
@@ -672,7 +651,7 @@ rules that enforce the limits on the server are tested separately, in
 
 | # | Step | Expected |
 |---|---|---|
-| 1 | Settings → **Subscription** | Basic shows "Current plan" |
+| 1 | Settings → the plan on the profile card | Basic shows "Current plan" |
 | 2 | **Upgrade** on Standard | "You're on Standard. Thank you!". _(store)_ the purchase replaced the Basic subscription, as Google Play needs to switch plans in place |
 
 ### SUB-04 · Restore after a reinstall
@@ -682,26 +661,26 @@ rules that enforce the limits on the server are tested separately, in
 
 | # | Step | Expected |
 |---|---|---|
-| 1 | Settings → **Subscription** | "Free" |
+| 1 | Settings → the plan on the profile card | "Free" |
 | 2 | **Restore purchases** | "Subscription restored.", then Standard with "Renews on …". _(cloud)_ the Standard purchase was verified |
 
 ### SUB-05 · Cancelled plan keeps its limits until it ends
 
 `subscriptions_test.dart` › _a cancelled subscription keeps its limits until the month is up_
-**Starts from:** Standard, cancelled but paid for 30 more days; 14 expenses counted today.
+**Starts from:** Standard, cancelled but paid for 30 more days; 20 expenses counted today.
 
 | # | Step | Expected |
 |---|---|---|
-| 1 | Add an expense: ₹99, Food | "Transaction added": past the free 14, still within Standard's 120 |
-| 2 | Settings → **Subscription** | "Cancelled · Standard until …", today "15 of 120" |
+| 1 | Add an expense: ₹99, Food | "Transaction added": past the free 20, still within Standard's 100 |
+| 2 | Settings → the plan on the profile card | "Cancelled · Standard until …", today "21 of 100" |
 
 ### SUB-06 · Yearly plans
 
-`subscriptions_test.dart` › _a plan can be bought yearly, for twelve months less $1_
+`subscriptions_test.dart` › _a plan can be bought yearly, for over 30% less_
 
 | # | Step | Expected |
 |---|---|---|
-| 1 | Settings → **Subscription** → **Yearly · save $1** | Basic $11.00, Standard $23.00, Premium $35.00 " / year", each "Save $1.00 a year" |
+| 1 | Settings → the plan on the profile card → **Yearly · save over 30%** | Basic $7.99, Standard $15.99, Premium $23.99 " / year", saving $3.89, $7.89 and $11.89 a year |
 | 2 | **Subscribe** on Standard | "You're on Standard. Thank you!". _(store)_ the yearly product was bought |
 | 3 | Switch to **Monthly** | Standard offers "Switch to monthly" rather than a new purchase |
 
@@ -787,7 +766,7 @@ rules that enforce the limits on the server are tested separately, in
 
 | # | Step | Expected |
 |---|---|---|
-| 1 | Add an 899 Bills expense "Phone plan" with **Repeat** on (Monthly) | "Transaction added. It repeats monthly." |
+| 1 | Add an 899 Bills expense "Phone plan", setting **Repeat** to Monthly in Details | "Transaction added. It repeats monthly." |
 | 2 | Settings → **Recurring transactions** | "Phone plan", "Monthly · Bills" |
 
 ### AUTO-03 · Daily reminder
@@ -894,17 +873,6 @@ The fingerprint reader is a fake that answers as the test sets it.
 | 2 | Activity | The entry's line says Receipt |
 | 3 | Open it, tap the thumbnail | The photo full size |
 
-### INS-03 · Import from CSV
-
-`insights_test.dart` › _entries are imported from a CSV file, once_
-**Starts from:** A CSV file with one expense and one income dated today.
-
-| # | Step | Expected |
-|---|---|---|
-| 1 | Settings → **Import from CSV** | "Import 2 entries?", "1 income · 1 expense" |
-| 2 | **Import** | "Imported 2 entries."; Activity lists both |
-| 3 | Import the same file again | "Imported 0 entries (2 already here)." |
-
 ### INS-04 · The dashboard chart shows only your categories
 
 `insights_test.dart` › _the dashboard chart lists only your own categories_
@@ -933,7 +901,7 @@ return.
 | Flow | Why |
 |---|---|
 | Google and Apple sign-in | They open the provider's own account UI and need a real account, so they can't run unattended. They share the post-sign-in path with email, which is covered |
-| Saving or sharing an exported report | The PDF, Excel and CSV files end in the system share sheet, which differs between devices. The flows check the format choice; the files themselves are checked by unit tests |
+| Saving or sharing an exported report | The PDF and Excel files end in the system share sheet, which differs between devices. The flows check the format choice; the files themselves are checked by unit tests |
 | The real store purchase sheet | Google Play and the App Store show their own payment UI, which needs a signed-in store account and a licence tester. The flows use a fake store; the purchase handling around it is real. Test real purchases with a Play internal testing track and App Store sandbox accounts |
 | Server-side verification | The `verifySubscription` and notification functions call Google's and Apple's APIs. The flows use a fake verifier that writes the same profile fields |
 | Profile photo | Needs the camera or a gallery with images in it. Receipt photos use a fake picker (INS-02) |

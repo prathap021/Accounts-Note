@@ -166,7 +166,7 @@ void main() {
       expect($(RegExp(r'· 2 transactions$')), findsOneWidget);
       expect($('PDF document'), findsOneWidget);
       expect($('Excel spreadsheet'), findsOneWidget);
-      expect($('CSV file'), findsOneWidget);
+      expect($('CSV file'), findsNothing);
     },
   );
 }

@@ -15,6 +15,8 @@ import '../../providers/credit_card_provider.dart';
 import '../../providers/settings_provider.dart';
 import '../../providers/transaction_provider.dart';
 import '../../widgets/credit_card_visual.dart';
+import '../accounts/accounts_screen.dart';
+import 'card_settlement_sheet.dart';
 
 /// Opens the add/edit card form. Completes with the saved card, or null if the
 /// user backed out — so a picker can select a card the moment it is created.
@@ -42,105 +44,119 @@ void _openActivity(
   context.go('/transactions');
 }
 
-class CreditCardsScreen extends ConsumerWidget {
+/// Credit cards live on the Accounts & cards screen; this route opens it
+/// scrolled to the cards.
+class CreditCardsScreen extends StatelessWidget {
   const CreditCardsScreen({super.key});
+
+  @override
+  Widget build(BuildContext context) => const AccountsScreen(focusCards: true);
+}
+
+/// The user's credit cards, each with what is outstanding and a way to
+/// settle it. Shown on the Accounts & cards screen.
+class CreditCardsSection extends ConsumerWidget {
+  const CreditCardsSection({super.key});
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final cardsAsync = ref.watch(creditCardsStreamProvider);
     final spend = ref.watch(creditCardSpendProvider);
-    final currency = ref.watch(settingsProvider).currency;
-    // The empty state carries its own Add button; one is enough.
-    final hasCards = cardsAsync.asData?.value.isNotEmpty ?? false;
+    final outstanding = ref.watch(creditCardOutstandingProvider);
+    final currency = ref.watch(settingsProvider.select((s) => s.currency));
+    final theme = Theme.of(context);
 
-    return Scaffold(
-      appBar: AppBar(title: const Text('Credit cards')),
-      floatingActionButton: hasCards
-          ? FloatingActionButton.extended(
-              heroTag: 'fab-credit-cards',
-              onPressed: () => showCreditCardForm(context),
-              icon: const Icon(Icons.add_rounded),
-              label: const Text('Add card'),
-            )
-          : null,
-      body: cardsAsync.when(
-        data: (cards) {
-          if (cards.isEmpty) {
-            // Scrollable so it does not overflow when the add-card sheet's
-            // keyboard shrinks the screen behind it.
-            return Center(
-              child: SingleChildScrollView(
-                child: EmptyState(
-                  icon: Icons.credit_card_rounded,
-                  title: 'No credit cards yet',
-                  message:
-                      'Add the cards you pay with, then choose one as the '
-                      'payment method when you log an expense to see what '
-                      'each card has spent.',
-                  actionLabel: 'Add card',
-                  onAction: () => showCreditCardForm(context),
+    return cardsAsync.when(
+      loading: () => const Column(
+        children: [
+          SkeletonBox(height: 96, radius: AppRadii.card),
+          SizedBox(height: AppSpacing.sm),
+          SkeletonBox(height: 96, radius: AppRadii.card),
+        ],
+      ),
+      error: (e, _) => AppErrorState(
+        message: "We couldn't load your credit cards.",
+        compact: true,
+        onRetry: () => ref.invalidate(creditCardsStreamProvider),
+      ),
+      data: (cards) {
+        if (cards.isEmpty) {
+          return AppCard(
+            child: EmptyState(
+              icon: Icons.credit_card_rounded,
+              title: 'No credit cards yet',
+              message:
+                  'Add the cards you pay with, then choose one as the '
+                  'payment method when you log an expense. Settle the bill '
+                  'here when you pay it.',
+              actionLabel: 'Add card',
+              onAction: () => showCreditCardForm(context),
+            ),
+          );
+        }
+
+        final totalDue = cards.fold<double>(
+          0,
+          (sum, c) => sum + ((outstanding[c.id] ?? 0) > 0 ? outstanding[c.id]! : 0),
+        );
+        // Every card's spend, including cards since deleted, so this matches
+        // the "All cards" total that tapping it opens.
+        final monthTotal = spend.values.fold<double>(0, (sum, v) => sum + v);
+
+        return Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            _CardsTotalCard(
+              due: totalDue,
+              spentThisMonth: monthTotal,
+              currency: currency,
+            ),
+            const SizedBox(height: AppSpacing.sm),
+            for (final card in cards) ...[
+              CreditCardRow(
+                card: card,
+                spent: spend[card.id] ?? 0,
+                outstanding: outstanding[card.id] ?? 0,
+                currency: currency,
+              ),
+              const SizedBox(height: AppSpacing.sm),
+            ],
+            Align(
+              alignment: Alignment.centerLeft,
+              child: TextButton.icon(
+                key: const Key('add-card'),
+                onPressed: () => showCreditCardForm(context),
+                icon: const Icon(Icons.add_card_rounded),
+                label: Text(
+                  'Add card',
+                  // Same teal as its icon; a bare text style would draw it
+                  // in the body text colour instead.
+                  style: theme.textTheme.labelLarge?.copyWith(
+                    fontWeight: FontWeight.w700,
+                    color: theme.colorScheme.primary,
+                  ),
                 ),
               ),
-            );
-          }
-
-          // Every card's spend, including cards since deleted, so this
-          // matches the "All cards" total that tapping it opens.
-          final monthTotal =
-              spend.values.fold<double>(0, (sum, v) => sum + v);
-
-          return ListView(
-            padding: const EdgeInsets.fromLTRB(
-              AppSpacing.gutter,
-              AppSpacing.sm,
-              AppSpacing.gutter,
-              AppSpacing.scrollBottom,
             ),
-            children: [
-              _MonthTotalCard(total: monthTotal, currency: currency),
-              const SizedBox(height: AppSpacing.xl),
-              const SectionLabel('Your cards'),
-              for (final card in cards) ...[
-                _CardRow(
-                  card: card,
-                  spent: spend[card.id] ?? 0,
-                  currency: currency,
-                ),
-                const SizedBox(height: AppSpacing.sm),
-              ],
-            ],
-          );
-        },
-        loading: () => ListView(
-          padding: const EdgeInsets.all(AppSpacing.gutter),
-          children: const [
-            SkeletonBox(height: 104, radius: AppRadii.card),
-            SizedBox(height: AppSpacing.xl),
-            SkeletonBox(height: 72, radius: AppRadii.card),
-            SizedBox(height: AppSpacing.sm),
-            SkeletonBox(height: 72, radius: AppRadii.card),
           ],
-        ),
-        error: (e, _) => Padding(
-          padding: const EdgeInsets.all(AppSpacing.gutter),
-          child: Center(
-            child: AppErrorState(
-              message: "We couldn't load your credit cards.",
-              onRetry: () => ref.invalidate(creditCardsStreamProvider),
-            ),
-          ),
-        ),
-      ),
+        );
+      },
     );
   }
 }
 
-/// This month across every card. Tapping it lists the entries behind it.
-class _MonthTotalCard extends ConsumerWidget {
-  final double total;
+/// Everything owed across the cards, and this month's card spending.
+/// Tapping it lists this month's card entries.
+class _CardsTotalCard extends ConsumerWidget {
+  final double due;
+  final double spentThisMonth;
   final String currency;
 
-  const _MonthTotalCard({required this.total, required this.currency});
+  const _CardsTotalCard({
+    required this.due,
+    required this.spentThisMonth,
+    required this.currency,
+  });
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -148,10 +164,12 @@ class _MonthTotalCard extends ConsumerWidget {
     final scheme = theme.colorScheme;
     final now = DateTime.now();
     final month = monthRangeFor(now);
+    String money(double v) =>
+        CurrencyFormatter.format(v, currencyCode: currency);
 
     return AppCard(
       elevated: true,
-      padding: const EdgeInsets.all(AppSpacing.xl),
+      padding: const EdgeInsets.all(AppSpacing.lg),
       onTap: () => _openActivity(
         context,
         ref,
@@ -168,19 +186,20 @@ class _MonthTotalCard extends ConsumerWidget {
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 Text(
-                  'SPENT ON CARDS · ${DateFormat('MMMM').format(now).toUpperCase()}',
+                  'TOTAL DUE ON CARDS',
                   style: theme.textTheme.labelSmall?.copyWith(
                     color: scheme.onSurfaceVariant,
                     fontWeight: FontWeight.w700,
                     letterSpacing: 1,
                   ),
                 ),
-                const SizedBox(height: AppSpacing.sm),
+                const SizedBox(height: AppSpacing.xs),
                 FittedBox(
                   fit: BoxFit.scaleDown,
                   alignment: Alignment.centerLeft,
                   child: Text(
-                    CurrencyFormatter.format(total, currencyCode: currency),
+                    money(due),
+                    key: const Key('cards-total-due'),
                     maxLines: 1,
                     style: theme.textTheme.headlineSmall?.copyWith(
                       fontWeight: FontWeight.w800,
@@ -189,7 +208,8 @@ class _MonthTotalCard extends ConsumerWidget {
                 ),
                 const SizedBox(height: AppSpacing.xs),
                 Text(
-                  'Tap here, or on a card, to see what makes up the total.',
+                  '${money(spentThisMonth)} spent on cards in '
+                  '${DateFormat('MMMM').format(now)}',
                   style: theme.textTheme.bodySmall?.copyWith(
                     color: scheme.onSurfaceVariant,
                   ),
@@ -204,16 +224,21 @@ class _MonthTotalCard extends ConsumerWidget {
   }
 }
 
-enum _CardAction { edit, delete }
+enum _CardAction { settle, edit, delete }
 
-class _CardRow extends ConsumerWidget {
+/// One card: what is outstanding on it, this month's spend against its
+/// limit, and a Settle button for paying the bill.
+class CreditCardRow extends ConsumerWidget {
   final CreditCardModel card;
   final double spent;
+  final double outstanding;
   final String currency;
 
-  const _CardRow({
+  const CreditCardRow({
+    super.key,
     required this.card,
     required this.spent,
+    required this.outstanding,
     required this.currency,
   });
 
@@ -262,8 +287,12 @@ class _CardRow extends ConsumerWidget {
         : usage > 1
             ? AppColors.expense
             : AppColors.warning;
+    String money(double v) =>
+        CurrencyFormatter.format(v, currencyCode: currency);
+    final due = outstanding > 0.005;
 
     return AppCard(
+      key: Key('card-${card.id}'),
       padding: const EdgeInsets.fromLTRB(
         AppSpacing.lg,
         AppSpacing.md,
@@ -283,6 +312,7 @@ class _CardRow extends ConsumerWidget {
         );
       },
       child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           Row(
             children: [
@@ -313,14 +343,20 @@ class _CardRow extends ConsumerWidget {
                 crossAxisAlignment: CrossAxisAlignment.end,
                 children: [
                   Text(
-                    CurrencyFormatter.format(spent, currencyCode: currency),
+                    money(outstanding.abs()),
+                    key: Key('card-due-${card.id}'),
                     style: theme.textTheme.titleSmall?.copyWith(
                       fontWeight: FontWeight.w800,
+                      color: due ? null : AppColors.income,
                     ),
                   ),
                   const SizedBox(height: 2),
                   Text(
-                    'this month',
+                    due
+                        ? 'outstanding'
+                        : outstanding < -0.005
+                        ? 'credit balance'
+                        : 'paid up',
                     style: theme.textTheme.labelSmall?.copyWith(
                       color: scheme.onSurfaceVariant,
                     ),
@@ -335,6 +371,8 @@ class _CardRow extends ConsumerWidget {
                 ),
                 onSelected: (action) {
                   switch (action) {
+                    case _CardAction.settle:
+                      showCardSettlementSheet(context, card);
                     case _CardAction.edit:
                       showCreditCardForm(context, existing: card);
                     case _CardAction.delete:
@@ -342,6 +380,14 @@ class _CardRow extends ConsumerWidget {
                   }
                 },
                 itemBuilder: (_) => const [
+                  PopupMenuItem(
+                    value: _CardAction.settle,
+                    child: ListTile(
+                      leading: Icon(Icons.price_check_rounded),
+                      title: Text('Settle bill'),
+                      contentPadding: EdgeInsets.zero,
+                    ),
+                  ),
                   PopupMenuItem(
                     value: _CardAction.edit,
                     child: ListTile(
@@ -366,33 +412,52 @@ class _CardRow extends ConsumerWidget {
             const SizedBox(height: AppSpacing.sm),
             Padding(
               padding: const EdgeInsets.only(right: AppSpacing.md),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  ClipRRect(
-                    borderRadius: BorderRadius.circular(AppRadii.pill),
-                    child: LinearProgressIndicator(
-                      value: usage.clamp(0.0, 1.0),
-                      minHeight: 6,
-                      backgroundColor: scheme.surfaceContainerHighest,
-                      color: usageColor,
-                    ),
-                  ),
-                  const SizedBox(height: AppSpacing.xs),
-                  Text(
-                    '${(usage * 100).round()}% of '
-                    '${CurrencyFormatter.formatCompact(limit!, currencyCode: currency)} '
-                    'limit used this month',
+              child: ClipRRect(
+                borderRadius: BorderRadius.circular(AppRadii.pill),
+                child: LinearProgressIndicator(
+                  value: usage.clamp(0.0, 1.0),
+                  minHeight: 6,
+                  backgroundColor: scheme.surfaceContainerHighest,
+                  color: usageColor,
+                ),
+              ),
+            ),
+          ],
+          const SizedBox(height: AppSpacing.sm),
+          Padding(
+            padding: const EdgeInsets.only(right: AppSpacing.md),
+            child: Row(
+              children: [
+                Expanded(
+                  child: Text(
+                    usage == null
+                        ? '${money(spent)} spent this month'
+                        : '${money(spent)} this month · '
+                              '${(usage * 100).round()}% of '
+                              '${CurrencyFormatter.formatCompact(limit!, currencyCode: currency)} limit',
                     style: theme.textTheme.labelSmall?.copyWith(
-                      color: usage > 1
+                      color: usage != null && usage > 1
                           ? AppColors.expense
                           : scheme.onSurfaceVariant,
                     ),
                   ),
-                ],
-              ),
+                ),
+                if (due)
+                  FilledButton.tonalIcon(
+                    key: Key('settle-${card.id}'),
+                    onPressed: () => showCardSettlementSheet(context, card),
+                    style: FilledButton.styleFrom(
+                      visualDensity: VisualDensity.compact,
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: AppSpacing.md,
+                      ),
+                    ),
+                    icon: const Icon(Icons.price_check_rounded, size: 18),
+                    label: const Text('Settle'),
+                  ),
+              ],
             ),
-          ],
+          ),
         ],
       ),
     );
@@ -528,7 +593,7 @@ class _CreditCardFormSheetState extends ConsumerState<_CreditCardFormSheet> {
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final scheme = theme.colorScheme;
-    final currency = ref.watch(settingsProvider).currency;
+    final currency = ref.watch(settingsProvider.select((s) => s.currency));
     final name = _nameController.text.trim();
     final last4 = _last4Controller.text.trim();
     final limit = _limit;
@@ -538,7 +603,7 @@ class _CreditCardFormSheetState extends ConsumerState<_CreditCardFormSheet> {
         left: AppSpacing.xl,
         right: AppSpacing.xl,
         top: AppSpacing.sm,
-        bottom: MediaQuery.of(context).viewInsets.bottom + AppSpacing.xl,
+        bottom: MediaQuery.viewInsetsOf(context).bottom + AppSpacing.xl,
       ),
       child: SingleChildScrollView(
         child: Column(

@@ -22,6 +22,25 @@ class _TransactionFilterNotifier extends Notifier<TransactionFilter> {
   TransactionFilter build() => const TransactionFilter();
 
   void update(TransactionFilter filter) => state = filter;
+
+  /// Drops the typed search and keeps every other filter. Activity calls it
+  /// when the user leaves the tab, so coming back starts from the full list
+  /// rather than a stale search box.
+  void clearSearch() {
+    // Called just after Activity closes, which may be because the whole app
+    // is going away (sign-out, tests tearing down).
+    if (!ref.mounted) return;
+    final f = state;
+    if (f.searchQuery == null || f.searchQuery!.isEmpty) return;
+    state = TransactionFilter(
+      startDate: f.startDate,
+      endDate: f.endDate,
+      type: f.type,
+      categoryId: f.categoryId,
+      paymentMethod: f.paymentMethod,
+      creditCardId: f.creditCardId,
+    );
+  }
 }
 
 final transactionFilterProvider =

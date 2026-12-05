@@ -56,7 +56,7 @@ describe("CSV import", () => {
     ], 330, NOW);
     assert.deepEqual(result, {
       added: 2, alreadyThere: 0, categoriesAdded: 1,
-      remainingThisMonth: 418,
+      remainingThisMonth: 598,
     });
     const all = await db.collection("users/meera/transactions").get();
     const lunch = all.docs.find((d) => d.get("note") === "Lunch").data();
@@ -78,18 +78,18 @@ describe("CSV import", () => {
       const again = await csv.importRows(db, "meera", file, 0, NOW);
       assert.equal(again.added, 0);
       assert.equal(again.alreadyThere, 3);
-      assert.equal(again.remainingThisMonth, 417);
+      assert.equal(again.remainingThisMonth, 597);
     });
 
-  test("a free plan imports up to 420 rows a month", async () => {
+  test("a free plan imports up to 600 rows a month", async () => {
     const many = (n, from) => Array.from({length: n}, (_, i) =>
       row({amount: from + i}));
-    await csv.importRows(db, "meera", many(400, 1), 0, NOW);
+    await csv.importRows(db, "meera", many(580, 1), 0, NOW);
     await assert.rejects(
       csv.importRows(db, "meera", many(30, 1000), 0, NOW),
       /30 new entries, and your plan can import 20 more this month/);
     const all = await db.collection("users/meera/transactions").get();
-    assert.equal(all.size, 400, "nothing written when over the allowance");
+    assert.equal(all.size, 580, "nothing written when over the allowance");
     // Next month the allowance is back.
     const dec = new Date("2026-12-01T10:00:00Z");
     const later = await csv.importRows(db, "meera", many(30, 1000), 0, dec);
@@ -104,7 +104,7 @@ describe("CSV import", () => {
     const result = await csv.importRows(db, "meera",
       Array.from({length: 500}, (_, i) => row({amount: i + 1})), 0, NOW);
     assert.equal(result.added, 500);
-    assert.equal(result.remainingThisMonth, 5500);
+    assert.equal(result.remainingThisMonth, 8500);
   });
 
   test("a file with nothing usable is refused", async () => {

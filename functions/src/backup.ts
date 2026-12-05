@@ -379,6 +379,9 @@ export async function applyBackup(
     const oldCat = str(data.categoryId);
     const oldCard = typeof data.creditCardId === "string" ?
       data.creditCardId : null;
+    // A card bill payment names the card it paid off.
+    const oldSettled = typeof data.settlesCardId === "string" ?
+      data.settlesCardId : null;
     if (txIds.has(t.id)) {
       result.transactionsAlreadyThere++;
       continue;
@@ -387,6 +390,8 @@ export async function applyBackup(
       ...data,
       categoryId: catMap.get(oldCat) ?? oldCat,
       creditCardId: oldCard ? (cardMap.get(oldCard) ?? oldCard) : null,
+      settlesCardId: oldSettled ?
+        (cardMap.get(oldSettled) ?? oldSettled) : null,
       accountId: mapAccount(data.accountId),
       importedAt: FieldValue.serverTimestamp(),
     }]);

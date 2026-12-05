@@ -12,6 +12,8 @@ import '../providers/subscription_provider.dart';
 Future<void> showAddTransactionSheet(BuildContext context) {
   return showModalBottomSheet<void>(
     context: context,
+    // Over the whole app, bottom bar included, not just the current tab.
+    useRootNavigator: true,
     builder: (sheetContext) => const _AddTransactionSheet(),
   );
 }

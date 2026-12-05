@@ -59,6 +59,34 @@ final creditCardSpendProvider = Provider<Map<String, double>>((ref) {
   return creditCardSpendFor(transactions, now: DateTime.now());
 });
 
+/// What is still owed on each card, keyed by card id, over all time:
+/// charges, less refunds to the card, less bill payments made towards it.
+/// Negative when the card has been paid more than was charged (a credit
+/// balance).
+Map<String, double> creditCardOutstandingFor(
+  Iterable<TransactionModel> transactions,
+) {
+  final owed = <String, double>{};
+  for (final t in transactions) {
+    if (t.isDeleted) continue;
+    final card = t.creditCardId;
+    if (card != null) {
+      final sign = t.type == TransactionType.expense ? 1 : -1;
+      owed[card] = (owed[card] ?? 0) + sign * t.amount;
+    }
+    final paid = t.settlesCardId;
+    if (paid != null) owed[paid] = (owed[paid] ?? 0) - t.amount;
+  }
+  return owed;
+}
+
+/// Each card's outstanding amount, live from the local ledger.
+final creditCardOutstandingProvider = Provider<Map<String, double>>((ref) {
+  final transactions =
+      ref.watch(allTransactionsStreamProvider).asData?.value ?? const [];
+  return creditCardOutstandingFor(transactions);
+});
+
 class CreditCardActionsNotifier extends Notifier<AsyncValue<void>> {
   late CreditCardRepository _repo;
   String? _uid;

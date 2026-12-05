@@ -134,7 +134,7 @@ their starting state and expected results. In summary:
 - **Google and Apple sign-in.** They open the provider's own account UI and
   need a real account, so they cannot run unattended. The email path covers
   the shared post-sign-in flow.
-- **Saving or sharing an exported report.** The PDF, Excel and CSV files
+- **Saving or sharing an exported report.** The PDF and Excel files
   end in the system share sheet, which differs between devices. The flows
   check the format choice; unit tests check the files.
 - **The real store purchase sheet and server verification.** Google Play

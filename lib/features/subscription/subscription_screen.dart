@@ -26,7 +26,7 @@ class SubscriptionScreen extends ConsumerWidget {
     final status = ref.watch(subscriptionStatusProvider);
     final plan = ref.watch(currentPlanProvider);
     final usage = ref.watch(todayUsageProvider);
-    final currency = ref.watch(settingsProvider).currency;
+    final currency = ref.watch(settingsProvider.select((s) => s.currency));
     final controller = ref.read(subscriptionControllerProvider.notifier);
 
     ref.listen<SubscriptionUiState>(subscriptionControllerProvider, (
@@ -179,6 +179,35 @@ class SubscriptionScreen extends ConsumerWidget {
 /// 900 → "900", 3000 → "3,000".
 String _count(int n) => NumberFormat.decimalPattern().format(n);
 
+/// Each paid plan's own colours: teal, violet and gold, so the three read
+/// apart at a glance. The first colour tints, the pair makes the gradient.
+({Color tint, List<Color> gradient, IconData icon}) planLook(
+  SubscriptionPlan plan,
+) => switch (plan) {
+  SubscriptionPlan.basic => (
+    tint: const Color(0xFF0E9C9E),
+    gradient: const [Color(0xFF19B3B5), Color(0xFF0E7577)],
+    icon: Icons.bolt_rounded,
+  ),
+  SubscriptionPlan.standard => (
+    tint: const Color(0xFF7C5CFC),
+    gradient: const [Color(0xFF8B6CFF), Color(0xFF5B3FD9)],
+    icon: Icons.auto_awesome_rounded,
+  ),
+  SubscriptionPlan.premium => (
+    tint: const Color(0xFFE08A00),
+    gradient: const [Color(0xFFF7B733), Color(0xFFE0700F)],
+    icon: Icons.workspace_premium_rounded,
+  ),
+  _ => (
+    tint: AppColors.primary,
+    gradient: const [Color(0xFF169A9C), Color(0xFF094B4D)],
+    icon: Icons.person_outline_rounded,
+  ),
+};
+
+/// The plan the user is on, its state, and today's allowance, on the
+/// app's teal hero gradient.
 class _StatusCard extends StatelessWidget {
   const _StatusCard({
     required this.status,
@@ -214,108 +243,128 @@ class _StatusCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
-    final scheme = theme.colorScheme;
+    final dark = theme.brightness == Brightness.dark;
+    final look = planLook(plan);
+    const onHero = Colors.white;
+    final soft = Colors.white.withValues(alpha: 0.78);
+    final limit = plan.dailyLimit;
+    final used = usage.total > limit ? limit : usage.total;
+    final share = limit == 0 ? 1.0 : used / limit;
 
-    return AppCard(
+    return Container(
+      decoration: BoxDecoration(
+        gradient: dark ? AppColors.heroGradientDark : AppColors.heroGradient,
+        borderRadius: BorderRadius.circular(AppRadii.card + 6),
+        boxShadow: [
+          BoxShadow(
+            color: AppColors.primary.withValues(alpha: dark ? 0.25 : 0.30),
+            blurRadius: 24,
+            offset: const Offset(0, 10),
+          ),
+        ],
+      ),
       padding: const EdgeInsets.all(AppSpacing.xl),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Text(
-            'CURRENT PLAN',
-            style: theme.textTheme.labelSmall?.copyWith(
-              color: scheme.onSurfaceVariant,
-              fontWeight: FontWeight.w700,
-              letterSpacing: 1,
-            ),
-          ),
-          const SizedBox(height: AppSpacing.xs),
           Row(
             children: [
-              Icon(
-                plan.isPaid
-                    ? Icons.workspace_premium_rounded
-                    : Icons.person_outline_rounded,
-                color: scheme.primary,
+              Container(
+                width: 44,
+                height: 44,
+                decoration: BoxDecoration(
+                  color: Colors.white.withValues(alpha: 0.16),
+                  borderRadius: BorderRadius.circular(14),
+                  border: Border.all(
+                    color: Colors.white.withValues(alpha: 0.22),
+                  ),
+                ),
+                child: Icon(look.icon, color: onHero),
               ),
-              const SizedBox(width: AppSpacing.sm),
-              Flexible(
-                child: Text(plan.title, style: theme.textTheme.headlineSmall),
+              const SizedBox(width: AppSpacing.md),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      'CURRENT PLAN',
+                      style: theme.textTheme.labelSmall?.copyWith(
+                        color: soft,
+                        fontWeight: FontWeight.w800,
+                        letterSpacing: 1.2,
+                      ),
+                    ),
+                    Text(
+                      plan.title,
+                      style: theme.textTheme.headlineSmall?.copyWith(
+                        color: onHero,
+                        fontWeight: FontWeight.w800,
+                      ),
+                    ),
+                  ],
+                ),
               ),
             ],
           ),
-          const SizedBox(height: AppSpacing.xs),
+          const SizedBox(height: AppSpacing.sm),
           Text(
             _statusLine(),
             key: const Key('subscription-status'),
-            style: theme.textTheme.bodyMedium?.copyWith(
-              color: scheme.onSurfaceVariant,
+            style: theme.textTheme.bodyMedium?.copyWith(color: soft),
+          ),
+          const SizedBox(height: AppSpacing.lg),
+          // Today's allowance on a frosted panel.
+          Container(
+            padding: const EdgeInsets.all(AppSpacing.lg),
+            decoration: BoxDecoration(
+              color: Colors.white.withValues(alpha: 0.12),
+              borderRadius: BorderRadius.circular(AppRadii.card),
+              border: Border.all(color: Colors.white.withValues(alpha: 0.16)),
             ),
-          ),
-          const SizedBox(height: AppSpacing.xl),
-          Text('Today', style: theme.textTheme.titleSmall),
-          const SizedBox(height: AppSpacing.md),
-          _UsageBar(
-            label: 'Transactions',
-            used: usage.total,
-            limit: plan.dailyLimit,
-            color: AppColors.primary,
-          ),
-          const SizedBox(height: AppSpacing.xs),
-          Text(
-            '${usage.income} income · ${usage.expense} expense',
-            style: theme.textTheme.bodySmall?.copyWith(
-              color: scheme.onSurfaceVariant,
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Row(
+                  children: [
+                    Expanded(
+                      child: Text(
+                        'Today',
+                        style: theme.textTheme.titleSmall?.copyWith(
+                          color: onHero,
+                          fontWeight: FontWeight.w800,
+                        ),
+                      ),
+                    ),
+                    Text(
+                      '$used of $limit',
+                      style: theme.textTheme.titleSmall?.copyWith(
+                        color: onHero,
+                        fontWeight: FontWeight.w800,
+                        fontFeatures: const [FontFeature.tabularFigures()],
+                      ),
+                    ),
+                  ],
+                ),
+                const SizedBox(height: AppSpacing.sm),
+                ClipRRect(
+                  borderRadius: BorderRadius.circular(AppRadii.pill),
+                  child: LinearProgressIndicator(
+                    value: share,
+                    minHeight: 8,
+                    color: share >= 1 ? const Color(0xFFFFC857) : onHero,
+                    backgroundColor: Colors.white.withValues(alpha: 0.2),
+                  ),
+                ),
+                const SizedBox(height: AppSpacing.sm),
+                Text(
+                  '${usage.income} income · ${usage.expense} expense',
+                  style: theme.textTheme.bodySmall?.copyWith(color: soft),
+                ),
+              ],
             ),
           ),
         ],
       ),
-    );
-  }
-}
-
-class _UsageBar extends StatelessWidget {
-  const _UsageBar({
-    required this.label,
-    required this.used,
-    required this.limit,
-    required this.color,
-  });
-
-  final String label;
-  final int used;
-  final int limit;
-  final Color color;
-
-  @override
-  Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    final shown = used > limit ? limit : used;
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        Row(
-          children: [
-            Expanded(child: Text(label, style: theme.textTheme.bodyMedium)),
-            Text(
-              '$shown of $limit',
-              style: theme.textTheme.bodyMedium?.copyWith(
-                fontWeight: FontWeight.w700,
-              ),
-            ),
-          ],
-        ),
-        const SizedBox(height: AppSpacing.xs),
-        ClipRRect(
-          borderRadius: BorderRadius.circular(AppRadii.pill),
-          child: LinearProgressIndicator(
-            value: limit == 0 ? 1 : shown / limit,
-            minHeight: 6,
-            color: color,
-            backgroundColor: color.withValues(alpha: 0.12),
-          ),
-        ),
-      ],
     );
   }
 }
@@ -346,10 +395,15 @@ class _PlanCard extends StatelessWidget {
   final bool enabled;
   final VoidCallback onPressed;
 
+  /// The plan most people should look at first.
+  static const popular = SubscriptionPlan.standard;
+
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final scheme = theme.colorScheme;
+    final dark = theme.brightness == Brightness.dark;
+    final look = planLook(plan);
     final samePlan = plan == current;
     final isCurrent = samePlan && period == currentPeriod;
     final label = isCurrent
@@ -359,67 +413,126 @@ class _PlanCard extends StatelessWidget {
         : plan.isHigherThan(current)
         ? (current.isPaid ? 'Upgrade' : 'Subscribe')
         : 'Switch to ${plan.title}';
+    final highlighted = isCurrent || (plan == popular && !current.isPaid);
+    final radius = BorderRadius.circular(AppRadii.card + 4);
 
-    return AppCard(
-      color: isCurrent ? scheme.primary.withValues(alpha: 0.08) : null,
+    return Container(
+      decoration: BoxDecoration(
+        color: scheme.surfaceContainerLowest,
+        borderRadius: radius,
+        border: Border.all(
+          color: highlighted
+              ? look.tint.withValues(alpha: 0.9)
+              : scheme.outlineVariant.withValues(alpha: dark ? 0.6 : 0.8),
+          width: highlighted ? 1.6 : 1,
+        ),
+        boxShadow: [
+          BoxShadow(
+            color: (highlighted ? look.tint : Colors.black).withValues(
+              alpha: dark ? 0.18 : (highlighted ? 0.14 : 0.05),
+            ),
+            blurRadius: 18,
+            offset: const Offset(0, 8),
+          ),
+        ],
+      ),
       padding: const EdgeInsets.all(AppSpacing.lg),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           Row(
-            crossAxisAlignment: CrossAxisAlignment.end,
             children: [
-              Expanded(
-                child: Text(plan.title, style: theme.textTheme.titleMedium),
+              Container(
+                width: 42,
+                height: 42,
+                decoration: BoxDecoration(
+                  gradient: LinearGradient(
+                    begin: Alignment.topLeft,
+                    end: Alignment.bottomRight,
+                    colors: look.gradient,
+                  ),
+                  borderRadius: BorderRadius.circular(13),
+                ),
+                child: Icon(look.icon, color: Colors.white, size: 22),
               ),
-              Text(price, style: theme.textTheme.titleLarge),
+              const SizedBox(width: AppSpacing.md),
+              Expanded(
+                child: Text(
+                  plan.title,
+                  style: theme.textTheme.titleMedium?.copyWith(
+                    fontWeight: FontWeight.w800,
+                  ),
+                ),
+              ),
+              if (isCurrent)
+                _Badge(text: 'Current', color: look.tint)
+              else if (plan == popular)
+                _Badge(text: 'Most popular', color: look.tint, filled: true),
+            ],
+          ),
+          const SizedBox(height: AppSpacing.lg),
+          Row(
+            crossAxisAlignment: CrossAxisAlignment.baseline,
+            textBaseline: TextBaseline.alphabetic,
+            children: [
+              Text(
+                price,
+                style: theme.textTheme.headlineMedium?.copyWith(
+                  fontWeight: FontWeight.w800,
+                  letterSpacing: -0.5,
+                ),
+              ),
               Text(
                 ' / ${period.unit}',
-                style: theme.textTheme.bodySmall?.copyWith(
+                style: theme.textTheme.bodyMedium?.copyWith(
                   color: scheme.onSurfaceVariant,
                 ),
               ),
             ],
           ),
+          // Its own line: beside a yearly price it overflows narrow phones.
           if (saving != null) ...[
             const SizedBox(height: AppSpacing.xs),
-            Align(
-              alignment: Alignment.centerRight,
+            Container(
+              padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+              decoration: BoxDecoration(
+                color: AppColors.income.withValues(alpha: 0.12),
+                borderRadius: BorderRadius.circular(AppRadii.pill),
+              ),
               child: Text(
                 'Save $saving a year',
                 style: theme.textTheme.labelMedium?.copyWith(
                   color: AppColors.income,
-                  fontWeight: FontWeight.w700,
+                  fontWeight: FontWeight.w800,
                 ),
               ),
             ),
           ],
           const SizedBox(height: AppSpacing.md),
-          _LimitRow(
-            icon: Icons.receipt_long_rounded,
-            color: AppColors.primary,
+          _Feature(
+            color: look.tint,
             text: '${_count(plan.monthlyLimit)} transactions a month',
           ),
-          const SizedBox(height: AppSpacing.xs),
-          _LimitRow(
-            icon: Icons.swap_vert_rounded,
-            color: scheme.onSurfaceVariant,
-            text: 'Income or expense, in any mix',
+          _Feature(
+            color: look.tint,
+            text: 'Up to ${_count(plan.dailyLimit)} a day',
           ),
+          _Feature(color: look.tint, text: 'Income or expense, in any mix'),
           const SizedBox(height: AppSpacing.lg),
           SizedBox(
             width: double.infinity,
             child: isCurrent
-                ? OutlinedButton(onPressed: null, child: Text(label))
-                : FilledButton(
-                    onPressed: enabled ? onPressed : null,
-                    child: busy
-                        ? const SizedBox(
-                            width: 18,
-                            height: 18,
-                            child: CircularProgressIndicator(strokeWidth: 2),
-                          )
-                        : Text(label),
+                ? OutlinedButton.icon(
+                    onPressed: null,
+                    icon: const Icon(Icons.check_rounded),
+                    label: Text(label),
+                  )
+                : _GradientButton(
+                    colors: look.gradient,
+                    enabled: enabled,
+                    busy: busy,
+                    label: label,
+                    onPressed: onPressed,
                   ),
           ),
         ],
@@ -428,27 +541,113 @@ class _PlanCard extends StatelessWidget {
   }
 }
 
-class _LimitRow extends StatelessWidget {
-  const _LimitRow({
-    required this.icon,
-    required this.color,
-    required this.text,
+/// A plan's call to action, filled with the plan's own gradient.
+class _GradientButton extends StatelessWidget {
+  const _GradientButton({
+    required this.colors,
+    required this.enabled,
+    required this.busy,
+    required this.label,
+    required this.onPressed,
   });
 
-  final IconData icon;
+  final List<Color> colors;
+  final bool enabled;
+  final bool busy;
+  final String label;
+  final VoidCallback onPressed;
+
+  @override
+  Widget build(BuildContext context) {
+    final radius = BorderRadius.circular(AppRadii.pill);
+    return Opacity(
+      opacity: enabled ? 1 : 0.55,
+      child: DecoratedBox(
+        decoration: BoxDecoration(
+          gradient: LinearGradient(colors: colors),
+          borderRadius: radius,
+        ),
+        child: FilledButton(
+          onPressed: enabled ? onPressed : null,
+          style: FilledButton.styleFrom(
+            backgroundColor: Colors.transparent,
+            disabledBackgroundColor: Colors.transparent,
+            foregroundColor: Colors.white,
+            disabledForegroundColor: Colors.white,
+            shadowColor: Colors.transparent,
+            shape: RoundedRectangleBorder(borderRadius: radius),
+          ),
+          child: busy
+              ? const SizedBox(
+                  width: 18,
+                  height: 18,
+                  child: CircularProgressIndicator(
+                    strokeWidth: 2,
+                    color: Colors.white,
+                  ),
+                )
+              : Text(label),
+        ),
+      ),
+    );
+  }
+}
+
+class _Badge extends StatelessWidget {
+  const _Badge({required this.text, required this.color, this.filled = false});
+
+  final String text;
+  final Color color;
+  final bool filled;
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+      decoration: BoxDecoration(
+        color: filled ? color : color.withValues(alpha: 0.12),
+        borderRadius: BorderRadius.circular(AppRadii.pill),
+      ),
+      child: Text(
+        text,
+        style: Theme.of(context).textTheme.labelSmall?.copyWith(
+          color: filled ? Colors.white : color,
+          fontWeight: FontWeight.w800,
+          letterSpacing: 0.2,
+        ),
+      ),
+    );
+  }
+}
+
+/// One line of what a plan includes, with a tick in the plan's colour.
+class _Feature extends StatelessWidget {
+  const _Feature({required this.color, required this.text});
+
   final Color color;
   final String text;
 
   @override
   Widget build(BuildContext context) {
-    return Row(
-      children: [
-        Icon(icon, size: 16, color: color),
-        const SizedBox(width: AppSpacing.sm),
-        Expanded(
-          child: Text(text, style: Theme.of(context).textTheme.bodyMedium),
-        ),
-      ],
+    return Padding(
+      padding: const EdgeInsets.symmetric(vertical: 3),
+      child: Row(
+        children: [
+          Container(
+            width: 20,
+            height: 20,
+            decoration: BoxDecoration(
+              color: color.withValues(alpha: 0.14),
+              shape: BoxShape.circle,
+            ),
+            child: Icon(Icons.check_rounded, size: 14, color: color),
+          ),
+          const SizedBox(width: AppSpacing.sm),
+          Expanded(
+            child: Text(text, style: Theme.of(context).textTheme.bodyMedium),
+          ),
+        ],
+      ),
     );
   }
 }

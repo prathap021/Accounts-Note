@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:typed_data';
 
 import 'package:flutter/material.dart';
+import 'package:flutter/rendering.dart' show RenderAbstractViewport;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:intl/intl.dart';
@@ -14,6 +15,7 @@ import '../../core/constants/category_icons.dart';
 import '../../core/theme/app_theme.dart';
 import '../../core/utils/currency_formatter.dart';
 import '../../core/utils/result.dart';
+import '../../core/utils/app_log.dart';
 import '../../core/utils/snackbar_helper.dart';
 import '../../models/account_model.dart';
 import '../../models/category_model.dart';
@@ -108,6 +110,9 @@ class _AddEditTransactionScreenState
 
   /// The saved receipt was removed in this edit.
   bool _receiptRemoved = false;
+
+  /// A picked photo is being shrunk before it is attached.
+  bool _compressingReceipt = false;
   bool _saving = false;
 
   /// "Repeat": how often, or null for a one-off. New entries only.
@@ -156,7 +161,7 @@ class _AddEditTransactionScreenState
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final scheme = theme.colorScheme;
-    final currency = ref.watch(settingsProvider).currency;
+    final currency = ref.watch(settingsProvider.select((s) => s.currency));
     final categoriesAsync = ref.watch(categoriesStreamProvider(_type));
     final card = ref.watch(creditCardLookupProvider)[_creditCardId];
     final accounts = ref.watch(accountsStreamProvider).asData?.value ?? [];
@@ -291,20 +296,13 @@ class _AddEditTransactionScreenState
                 return Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    Wrap(
-                      spacing: AppSpacing.sm,
-                      runSpacing: AppSpacing.sm,
-                      children: [
-                        for (final c in categories)
-                          _CategoryChip(
-                            category: c,
-                            selected: _selectedCategory?.id == c.id,
-                            onTap: () => setState(() {
-                              _selectedCategory = c;
-                              _categoryMissing = false;
-                            }),
-                          ),
-                      ],
+                    _CategoryRows(
+                      categories: categories,
+                      selectedId: _selectedCategory?.id,
+                      onSelected: (c) => setState(() {
+                        _selectedCategory = c;
+                        _categoryMissing = false;
+                      }),
                     ),
                     if (_categoryMissing)
                       Padding(
@@ -363,52 +361,23 @@ class _AddEditTransactionScreenState
                       onTap: () => _pickAccount(accounts),
                     ),
                   ],
-                ],
-              ),
-            ),
-            if (!_isEditing) ...[
-              const SizedBox(height: AppSpacing.xl),
-              const SectionLabel('Repeat'),
-              AppCard(
-                padding: EdgeInsets.zero,
-                child: Column(
-                  children: [
-                    SwitchListTile(
-                      key: const Key('repeat-switch'),
-                      secondary: const Icon(Icons.repeat_rounded),
-                      title: const Text('Repeat'),
-                      subtitle: Text(
-                        _repeat == null
-                            ? 'Salary, rent, EMI, subscriptions'
-                            : '${_repeat!.label}, added automatically',
-                      ),
-                      value: _repeat != null,
-                      onChanged: (on) => setState(
-                        () => _repeat = on ? RecurrenceFrequency.monthly : null,
-                      ),
+                  // Repeat and the receipt sit with the other details: one
+                  // tap each, instead of sections of their own.
+                  if (!_isEditing) ...[
+                    Divider(height: 1, color: scheme.outlineVariant),
+                    _DetailRow(
+                      key: const Key('repeat-row'),
+                      icon: Icons.repeat_rounded,
+                      label: 'Repeat',
+                      value: _repeat == null
+                          ? 'Never'
+                          : '${_repeat!.label}, added automatically',
+                      onTap: _pickRepeat,
                     ),
                     if (_repeat != null) ...[
-                      Padding(
-                        padding: const EdgeInsets.fromLTRB(
-                          AppSpacing.lg,
-                          0,
-                          AppSpacing.lg,
-                          AppSpacing.sm,
-                        ),
-                        child: Wrap(
-                          spacing: AppSpacing.sm,
-                          children: [
-                            for (final f in RecurrenceFrequency.values)
-                              ChoiceChip(
-                                label: Text(f.label),
-                                selected: _repeat == f,
-                                onSelected: (_) => setState(() => _repeat = f),
-                              ),
-                          ],
-                        ),
-                      ),
                       Divider(height: 1, color: scheme.outlineVariant),
                       _DetailRow(
+                        key: const Key('repeat-ends-row'),
                         icon: Icons.event_busy_rounded,
                         label: 'Ends',
                         value: _repeatUntil == null
@@ -418,12 +387,11 @@ class _AddEditTransactionScreenState
                       ),
                     ],
                   ],
-                ),
+                  Divider(height: 1, color: scheme.outlineVariant),
+                  _receiptRow(scheme),
+                ],
               ),
-            ],
-            const SizedBox(height: AppSpacing.xl),
-            const SectionLabel('Receipt'),
-            _receiptSection(scheme),
+            ),
             const SizedBox(height: AppSpacing.xl),
             const SectionLabel('Note'),
             TextFormField(
@@ -504,7 +472,35 @@ class _AddEditTransactionScreenState
   bool get _hasSavedReceipt =>
       (widget.existing?.hasReceipt ?? false) && !_receiptRemoved;
 
-  Widget _receiptSection(ColorScheme scheme) {
+  /// The receipt as one row of the details card: "Add a photo", or the
+  /// photo's thumbnail with Replace and Remove.
+  Widget _receiptRow(ColorScheme scheme) {
+    final theme = Theme.of(context);
+    if (_compressingReceipt) {
+      return ListTile(
+        key: const Key('receipt-compressing'),
+        leading: const SizedBox(
+          width: 37,
+          height: 37,
+          child: Padding(
+            padding: EdgeInsets.all(8),
+            child: CircularProgressIndicator(strokeWidth: 2.4),
+          ),
+        ),
+        title: Text(
+          'Receipt',
+          style: theme.textTheme.bodySmall?.copyWith(
+            color: scheme.onSurfaceVariant,
+          ),
+        ),
+        subtitle: Text(
+          'Compressing photo…',
+          style: theme.textTheme.bodyMedium?.copyWith(
+            fontWeight: FontWeight.w600,
+          ),
+        ),
+      );
+    }
     final AsyncValue<Uint8List?> image = _receiptBytes != null
         ? AsyncData(_receiptBytes)
         : _hasSavedReceipt
@@ -512,38 +508,53 @@ class _AddEditTransactionScreenState
         : const AsyncData(null);
     final bytes = image.asData?.value;
     if (!image.isLoading && bytes == null) {
-      return AppCard(
-        padding: EdgeInsets.zero,
-        child: _DetailRow(
-          key: const Key('receipt-add'),
-          icon: Icons.receipt_long_outlined,
-          label: 'Photo',
-          value: 'Add a photo',
-          onTap: _pickReceipt,
-        ),
+      return _DetailRow(
+        key: const Key('receipt-add'),
+        icon: Icons.receipt_long_outlined,
+        label: 'Receipt',
+        value: 'Add a photo',
+        onTap: _pickReceipt,
       );
     }
-    return AppCard(
-      padding: const EdgeInsets.all(AppSpacing.md),
-      child: Row(
-        children: [
-          InkWell(
-            key: const Key('receipt-thumbnail'),
-            onTap: bytes == null ? null : () => _viewReceipt(bytes),
-            borderRadius: BorderRadius.circular(8),
-            child: ClipRRect(
-              borderRadius: BorderRadius.circular(8),
-              child: SizedBox(
-                width: 72,
-                height: 72,
-                child: bytes == null
-                    ? const Center(child: CircularProgressIndicator())
-                    : Image.memory(bytes, fit: BoxFit.cover),
-              ),
-            ),
+    final size = _receiptBytes?.length;
+    return ListTile(
+      onTap: bytes == null ? null : () => _viewReceipt(bytes),
+      leading: InkWell(
+        key: const Key('receipt-thumbnail'),
+        onTap: bytes == null ? null : () => _viewReceipt(bytes),
+        borderRadius: BorderRadius.circular(10),
+        child: ClipRRect(
+          borderRadius: BorderRadius.circular(10),
+          child: SizedBox(
+            width: 40,
+            height: 40,
+            child: bytes == null
+                ? const Padding(
+                    padding: EdgeInsets.all(10),
+                    child: CircularProgressIndicator(strokeWidth: 2),
+                  )
+                : Image.memory(bytes, fit: BoxFit.cover, cacheWidth: 120),
           ),
-          const SizedBox(width: AppSpacing.md),
-          const Expanded(child: Text('Receipt attached')),
+        ),
+      ),
+      title: Text(
+        'Receipt',
+        style: theme.textTheme.bodySmall?.copyWith(
+          color: scheme.onSurfaceVariant,
+        ),
+      ),
+      subtitle: Text(
+        size == null
+            ? 'Photo attached'
+            : 'Photo attached · ${(size / 1024).ceil()} KB',
+        style: theme.textTheme.bodyMedium?.copyWith(
+          fontWeight: FontWeight.w600,
+          color: scheme.onSurface,
+        ),
+      ),
+      trailing: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
           IconButton(
             tooltip: 'Replace photo',
             icon: const Icon(Icons.photo_camera_outlined),
@@ -551,7 +562,7 @@ class _AddEditTransactionScreenState
           ),
           IconButton(
             tooltip: 'Remove photo',
-            icon: const Icon(Icons.delete_outline_rounded),
+            icon: const Icon(Icons.close_rounded),
             onPressed: () => setState(() {
               _receiptBytes = null;
               _receiptRemoved = true;
@@ -560,6 +571,82 @@ class _AddEditTransactionScreenState
         ],
       ),
     );
+  }
+
+  Future<void> _pickRepeat() async {
+    const never = 'never';
+    final current = _repeat?.name ?? never;
+    final picked = await showModalBottomSheet<String>(
+      context: context,
+      builder: (ctx) {
+        final theme = Theme.of(ctx);
+        Widget option(String value, String title, String hint, IconData icon) =>
+            ListTile(
+              leading: Icon(icon),
+              title: Text(title),
+              subtitle: Text(hint),
+              trailing: value == current
+                  ? Icon(
+                      Icons.check_circle_rounded,
+                      color: theme.colorScheme.primary,
+                    )
+                  : null,
+              onTap: () => Navigator.pop(ctx, value),
+            );
+        return SafeArea(
+          child: SingleChildScrollView(
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(
+                    AppSpacing.xl,
+                    0,
+                    AppSpacing.xl,
+                    AppSpacing.sm,
+                  ),
+                  child: Text('Repeat', style: theme.textTheme.titleLarge),
+                ),
+                option(never, 'Never', 'Just this once', Icons.block_rounded),
+                option(
+                  RecurrenceFrequency.daily.name,
+                  'Daily',
+                  'Every day',
+                  Icons.today_rounded,
+                ),
+                option(
+                  RecurrenceFrequency.weekly.name,
+                  'Weekly',
+                  'Same day each week',
+                  Icons.view_week_rounded,
+                ),
+                option(
+                  RecurrenceFrequency.monthly.name,
+                  'Monthly',
+                  'Salary, rent, EMI, subscriptions',
+                  Icons.calendar_month_rounded,
+                ),
+                option(
+                  RecurrenceFrequency.yearly.name,
+                  'Yearly',
+                  'Insurance, renewals',
+                  Icons.event_repeat_rounded,
+                ),
+                const SizedBox(height: AppSpacing.sm),
+              ],
+            ),
+          ),
+        );
+      },
+    );
+    if (picked == null || !mounted) return;
+    setState(() {
+      _repeat = picked == never
+          ? null
+          : RecurrenceFrequency.values.byName(picked);
+      if (_repeat == null) _repeatUntil = null;
+    });
   }
 
   Future<void> _pickReceipt() async {
@@ -584,14 +671,30 @@ class _AddEditTransactionScreenState
       ),
     );
     if (source == null || !mounted) return;
-    final bytes = await ref.read(receiptPickerProvider).pick(source);
-    if (!mounted) return;
-    if (bytes == null) {
-      return;
+    setState(() => _compressingReceipt = true);
+    Uint8List? bytes;
+    try {
+      bytes = await ref.read(receiptPickerProvider).pick(source);
+    } on ReceiptTooLarge {
+      if (mounted) {
+        SnackbarHelper.showError(
+          context,
+          "That photo is too large to attach, even compressed. Try another.",
+        );
+      }
+    } catch (e, st) {
+      appError(e, st, 'receipt pick');
+      if (mounted) {
+        SnackbarHelper.showError(context, "Couldn't attach that photo.");
+      }
     }
+    if (!mounted) return;
     setState(() {
-      _receiptBytes = bytes;
-      _receiptRemoved = widget.existing?.hasReceipt ?? false;
+      _compressingReceipt = false;
+      if (bytes != null) {
+        _receiptBytes = bytes;
+        _receiptRemoved = widget.existing?.hasReceipt ?? false;
+      }
     });
   }
 
@@ -723,6 +826,9 @@ class _AddEditTransactionScreenState
           : card?.displayName ?? _creditCardName,
       accountId: accountId,
       accountName: accountId == null ? null : account?.name ?? _accountName,
+      // A card bill payment stays one when edited.
+      settlesCardId: widget.existing?.settlesCardId,
+      settlesCardName: widget.existing?.settlesCardName,
       createdAt: widget.existing?.createdAt ?? now,
       updatedAt: now,
     );
@@ -747,6 +853,8 @@ class _AddEditTransactionScreenState
             creditCardName: tx.creditCardName,
             accountId: tx.accountId,
             accountName: tx.accountName,
+            settlesCardId: tx.settlesCardId,
+            settlesCardName: tx.settlesCardName,
             hasReceipt: tx.hasReceipt,
             isRecurring: true,
             recurringId: ruleId,
@@ -961,12 +1069,112 @@ class _AmountField extends StatelessWidget {
   }
 }
 
+/// The categories in three rows that scroll sideways together, so a long
+/// list takes three lines of the form instead of pushing everything below
+/// it off screen. Each row keeps alphabetical order. When editing, the list
+/// opens scrolled to the entry's category.
+class _CategoryRows extends StatefulWidget {
+  const _CategoryRows({
+    required this.categories,
+    required this.selectedId,
+    required this.onSelected,
+  });
+
+  final List<CategoryModel> categories;
+  final String? selectedId;
+  final ValueChanged<CategoryModel> onSelected;
+
+  static const rows = 3;
+
+  @override
+  State<_CategoryRows> createState() => _CategoryRowsState();
+}
+
+class _CategoryRowsState extends State<_CategoryRows> {
+  final _scroll = ScrollController();
+  final _selectedKey = GlobalKey();
+  bool _revealed = false;
+
+  @override
+  void dispose() {
+    _scroll.dispose();
+    super.dispose();
+  }
+
+  /// Scrolls sideways (only) until the selected chip is in view.
+  void _revealSelected() {
+    final box = _selectedKey.currentContext?.findRenderObject();
+    if (box == null || !_scroll.hasClients) return;
+    final viewport = RenderAbstractViewport.maybeOf(box);
+    if (viewport == null) return;
+    final target = viewport.getOffsetToReveal(box, 0.3).offset;
+    _scroll.jumpTo(target.clamp(0.0, _scroll.position.maxScrollExtent));
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final all = widget.categories;
+    final rowCount = all.length < _CategoryRows.rows
+        ? all.length
+        : _CategoryRows.rows;
+    // Contiguous runs, as even as possible: A–F, G–M, N–Z.
+    final perRow = rowCount == 0 ? 0 : (all.length / rowCount).ceil();
+    final rows = [
+      for (var r = 0; r < rowCount; r++)
+        all.sublist(
+          r * perRow,
+          (r + 1) * perRow > all.length ? all.length : (r + 1) * perRow,
+        ),
+    ];
+
+    if (!_revealed && widget.selectedId != null) {
+      _revealed = true;
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted) _revealSelected();
+      });
+    }
+
+    return SingleChildScrollView(
+      key: const Key('category-scroll'),
+      controller: _scroll,
+      scrollDirection: Axis.horizontal,
+      clipBehavior: Clip.none,
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          for (var r = 0; r < rows.length; r++)
+            Padding(
+              padding: EdgeInsets.only(
+                bottom: r == rows.length - 1 ? 0 : AppSpacing.sm,
+              ),
+              child: Row(
+                children: [
+                  for (final c in rows[r])
+                    Padding(
+                      padding: const EdgeInsets.only(right: AppSpacing.sm),
+                      child: _CategoryChip(
+                        key: c.id == widget.selectedId ? _selectedKey : null,
+                        category: c,
+                        selected: c.id == widget.selectedId,
+                        onTap: () => widget.onSelected(c),
+                      ),
+                    ),
+                ],
+              ),
+            ),
+        ],
+      ),
+    );
+  }
+}
+
 class _CategoryChip extends StatelessWidget {
   final CategoryModel category;
   final bool selected;
   final VoidCallback onTap;
 
   const _CategoryChip({
+    super.key,
     required this.category,
     required this.selected,
     required this.onTap,

@@ -42,7 +42,7 @@ void main() {
       await $(FilledButton).$('Add account').tap();
       await fillAccount($, name: 'SBI savings', opening: '10000');
 
-      await $(FloatingActionButton).$('Add account').tap();
+      await $(const Key('add-account')).tap();
       await fillAccount($, name: 'Cash in hand', kind: 'Cash');
       expect($(const Key('accounts-total')).$(money(10000)), findsOneWidget);
 

@@ -25,6 +25,10 @@ double? creditCardUtilisation(double spent, double? limit) {
 class CreditCardUsageTile extends StatelessWidget {
   final CreditCardModel card;
   final double spent;
+
+  /// What is owed on the card over all time, when known: charges less
+  /// refunds and bill payments.
+  final double? outstanding;
   final String currency;
   final VoidCallback? onTap;
 
@@ -32,6 +36,7 @@ class CreditCardUsageTile extends StatelessWidget {
     super.key,
     required this.card,
     required this.spent,
+    this.outstanding,
     required this.currency,
     this.onTap,
   });
@@ -78,9 +83,15 @@ class CreditCardUsageTile extends StatelessWidget {
                         ),
                       ),
                       Text(
-                        limit == null
-                            ? 'No limit set'
-                            : 'of ${money(limit)} limit',
+                        [
+                          if (outstanding != null && outstanding! > 0.005)
+                            '${money(outstanding!)} due'
+                          else if (outstanding != null)
+                            'Paid up',
+                          limit == null
+                              ? 'No limit set'
+                              : 'of ${money(limit)} limit',
+                        ].join(' · '),
                         maxLines: 1,
                         overflow: TextOverflow.ellipsis,
                         style: theme.textTheme.bodySmall?.copyWith(

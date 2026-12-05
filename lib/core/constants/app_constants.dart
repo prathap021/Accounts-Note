@@ -83,6 +83,16 @@ class AppLinks {
   /// App Store Connect.
   static const privacyPolicy = 'https://accounts-note-4ae3d.web.app/privacy/';
 
+  static const termsOfUse = 'https://accounts-note-4ae3d.web.app/terms/';
+
+  /// How to have the account deleted. Google Play requires a way to ask for
+  /// it from inside the app as well as on the web.
+  static const deleteAccount =
+      'https://accounts-note-4ae3d.web.app/delete-account/';
+
+  /// Where feedback and support requests go.
+  static const supportEmail = 'selflearner.dev@gmail.com';
+
   /// Must match `applicationId` in android/app/build.gradle.kts.
   static const androidPackage = 'com.accountsnote.app';
 

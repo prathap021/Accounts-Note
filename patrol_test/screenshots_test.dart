@@ -254,10 +254,15 @@ void main() {
       await $.pumpAndTrySettle();
     }
 
-    await visit('Credit cards', '16_credit_cards');
     await visit('Manage categories', '17_categories');
     await _scroll($, -3000);
-    await visit('Subscription', '18_subscription');
+    final plan = $(const Key('profile-plan'));
+    await $.reveal(plan, scrollIn: find.byType(Scrollable).first);
+    await plan.tap();
+    await $.pumpAndTrySettle();
+    await _shot($, '18_subscription');
+    await $.goBack();
+    await $.pumpAndTrySettle();
 
     final appearance = $('Appearance');
     await $.reveal(appearance, scrollIn: find.byType(Scrollable).first);

@@ -23,6 +23,7 @@ const kCategoryIcons = <String, IconData>{
   'card_giftcard': Icons.card_giftcard_rounded,
   'savings': Icons.savings_rounded,
   'swap_horiz': Icons.swap_horiz_rounded,
+  'credit_card': Icons.credit_card_rounded,
 };
 
 IconData iconFor(String name) => kCategoryIcons[name] ?? Icons.category_rounded;

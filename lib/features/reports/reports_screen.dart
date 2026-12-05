@@ -163,10 +163,10 @@ class ReportsScreen extends ConsumerWidget {
     final period = ref.watch(reportPeriodProvider);
     final range = period.isCustom ? ReportRange.custom : period.range;
     final uid = ref.watch(currentUidProvider);
-    final currency = ref.watch(settingsProvider).currency;
+    final currency = ref.watch(settingsProvider.select((s) => s.currency));
     final dateRange = period.resolve(
       null,
-      ref.watch(settingsProvider).monthStartDay,
+      ref.watch(settingsProvider.select((s) => s.monthStartDay)),
     );
     final dateFormat =
         period.isCustom ? DateFormat('d MMM yyyy') : DateFormat('MMM d');
@@ -352,6 +352,8 @@ class ReportsScreen extends ConsumerWidget {
     }
     final format = await showModalBottomSheet<ReportFormat>(
       context: context,
+      // Over the whole app, bottom bar included, not just this tab.
+      useRootNavigator: true,
       builder: (ctx) => _ExportSheet(
         periodLabel: periodLabel,
         count: data.transactions.length,
@@ -421,8 +423,6 @@ class _ExportSheet extends StatelessWidget {
                 'Totals and every entry, ready to print or share'),
             option(ReportFormat.excel, Icons.table_chart_rounded,
                 'A summary sheet and a transactions sheet (.xlsx)'),
-            option(ReportFormat.csv, Icons.description_outlined,
-                'Plain rows for any spreadsheet app'),
             const SizedBox(height: AppSpacing.md),
           ],
         ),

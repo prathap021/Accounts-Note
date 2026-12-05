@@ -214,7 +214,7 @@ class SubscriptionUiState {
   }
 
   /// What paying yearly saves over twelve monthly payments: from the store's
-  /// prices when both are known, otherwise the list saving ($1 / ₹99).
+  /// prices when both are known, otherwise the plan's list saving.
   String yearlySavingFor(SubscriptionPlan plan, {String currency = 'USD'}) {
     final m = products[plan.productId]?.rawPrice;
     final yearly = products[plan.yearlyProductId];
@@ -223,7 +223,7 @@ class SubscriptionUiState {
     if (m != null && y != null && code != null && m * 12 > y) {
       return NumberFormat.simpleCurrency(name: code).format(m * 12 - y);
     }
-    return SubscriptionPlan.yearlySaving(currency);
+    return plan.listYearlySaving(currency);
   }
 
   SubscriptionUiState copyWith({

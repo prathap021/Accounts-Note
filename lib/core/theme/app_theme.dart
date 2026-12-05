@@ -504,14 +504,17 @@ class AppTheme {
         selectedColor: scheme.primary.withValues(alpha: dark ? 0.22 : 0.12),
         checkmarkColor: scheme.primary,
         showCheckmark: false,
-        labelStyle: WidgetStateTextStyle.resolveWith(
-          (states) =>
-              (headings.labelLarge ?? const TextStyle()).copyWith(
-                fontWeight: FontWeight.w700,
-                color: states.contains(WidgetState.selected)
-                    ? scheme.primary
-                    : scheme.onSurface,
-              ),
+        // A plain style whose colour follows the selection. Chips resolve a
+        // state-dependent colour, but not a state-dependent TextStyle: given
+        // one, they drew every chip label with no colour at all, which shows
+        // as white on light chips (invisible in the filter and form sheets).
+        labelStyle: (headings.labelLarge ?? const TextStyle()).copyWith(
+          fontWeight: FontWeight.w700,
+          color: WidgetStateColor.resolveWith(
+            (states) => states.contains(WidgetState.selected)
+                ? scheme.primary
+                : scheme.onSurface,
+          ),
         ),
         padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
       ),

@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:accounts_note/core/constants/app_constants.dart';
 import 'package:accounts_note/core/utils/currency_formatter.dart';
+import 'package:accounts_note/widgets/app_tab_bar.dart';
 import 'package:patrol/patrol.dart';
 
 import 'test_app.dart';
@@ -135,8 +136,7 @@ extension UserSteps on PatrolIntegrationTester {
 
   // ---- Navigation ---------------------------------------------------------
 
-  Future<void> openTab(String label) =>
-      this(NavigationBar).$(NavigationDestination).$(label).tap();
+  Future<void> openTab(String label) => this(AppTabBar).$(label).tap();
 
   Future<void> openSettings() async {
     await this(find.byTooltip('Profile & settings')).tap();

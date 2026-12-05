@@ -160,6 +160,9 @@ void main() {
       ),
     );
     await tester.pumpAndSettle();
+    // The test screen is short; on it the link sits below the pad.
+    await tester.ensureVisible(find.text('Forgot PIN?'));
+    await tester.pumpAndSettle();
     await tester.tap(find.text('Forgot PIN?'));
     await tester.pumpAndSettle();
     expect(find.text('Forgot your PIN?'), findsOneWidget);

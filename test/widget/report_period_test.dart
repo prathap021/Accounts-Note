@@ -243,7 +243,8 @@ void main() {
       );
       expect(find.text('PDF document'), findsOneWidget);
       expect(find.text('Excel spreadsheet'), findsOneWidget);
-      expect(find.text('CSV file'), findsOneWidget);
+      expect(find.text('CSV file'), findsNothing,
+          reason: 'reports export as PDF or Excel only');
     });
 
     testWidgets('export with nothing in the period says so', (tester) async {

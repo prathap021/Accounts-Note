@@ -106,27 +106,27 @@ function plan(name, {status = "active", days = 20} = {}) {
 }
 
 describe("free plan", () => {
-  test("allows 14 entries a day in any mix, and refuses the 15th", async () => {
-    for (let i = 1; i <= 7; i++) {
+  test("allows 20 entries a day in any mix, and refuses the 21st", async () => {
+    for (let i = 1; i <= 10; i++) {
       await assertSucceeds(addCounted(db(), `in-${i}`, "income"));
       await assertSucceeds(addCounted(db(), `ex-${i}`, "expense"));
     }
-    await assertFails(addCounted(db(), "in-8", "income"));
-    await assertFails(addCounted(db(), "ex-8", "expense"));
+    await assertFails(addCounted(db(), "in-11", "income"));
+    await assertFails(addCounted(db(), "ex-11", "expense"));
   });
 
-  test("all 14 can be expenses", async () => {
-    await seed(`users/${UID}/usage/${today()}`, {expense: 13, lastTxId: "x"});
-    await assertSucceeds(addCounted(db(), "ex-14", "expense"));
-    await assertFails(addCounted(db(), "ex-15", "expense"));
+  test("all 20 can be expenses", async () => {
+    await seed(`users/${UID}/usage/${today()}`, {expense: 19, lastTxId: "x"});
+    await assertSucceeds(addCounted(db(), "ex-20", "expense"));
+    await assertFails(addCounted(db(), "ex-21", "expense"));
   });
 
   test("income and expense share the allowance", async () => {
     await seed(`users/${UID}/usage/${today()}`, {
-      income: 10, expense: 4, lastTxId: "x",
+      income: 15, expense: 5, lastTxId: "x",
     });
-    await assertFails(addCounted(db(), "in-11", "income"));
-    await assertFails(addCounted(db(), "ex-5", "expense"));
+    await assertFails(addCounted(db(), "in-16", "income"));
+    await assertFails(addCounted(db(), "ex-6", "expense"));
   });
 });
 
@@ -140,26 +140,26 @@ describe("paid plans", () => {
     await assertFails(addCounted(db(), "over", "expense"));
   }
 
-  test("Basic allows 60 a day", () => allowsUpTo("basic", 60));
-  test("Standard allows 120 a day", () => allowsUpTo("standard", 120));
-  test("Premium allows 200 a day", () => allowsUpTo("premium", 200));
+  test("Basic allows 50 a day", () => allowsUpTo("basic", 50));
+  test("Standard allows 100 a day", () => allowsUpTo("standard", 100));
+  test("Premium allows 300 a day", () => allowsUpTo("premium", 300));
 
   test("a cancelled plan keeps its limit until the paid month ends", async () => {
     await seed(`users/${UID}`, plan("premium", {status: "canceled"}));
-    await seed(`users/${UID}/usage/${today()}`, {income: 14, lastTxId: "x"});
-    await assertSucceeds(addCounted(db(), "in-15", "income"));
+    await seed(`users/${UID}/usage/${today()}`, {income: 20, lastTxId: "x"});
+    await assertSucceeds(addCounted(db(), "in-21", "income"));
   });
 
   test("an expired plan falls back to the free limit", async () => {
     await seed(`users/${UID}`, plan("premium", {days: -1}));
-    await seed(`users/${UID}/usage/${today()}`, {income: 14, lastTxId: "x"});
-    await assertFails(addCounted(db(), "in-15", "income"));
+    await seed(`users/${UID}/usage/${today()}`, {income: 20, lastTxId: "x"});
+    await assertFails(addCounted(db(), "in-21", "income"));
   });
 
   test("a plan on hold falls back to the free limit", async () => {
     await seed(`users/${UID}`, plan("premium", {status: "on_hold"}));
-    await seed(`users/${UID}/usage/${today()}`, {expense: 14, lastTxId: "x"});
-    await assertFails(addCounted(db(), "ex-15", "expense"));
+    await seed(`users/${UID}/usage/${today()}`, {expense: 20, lastTxId: "x"});
+    await assertFails(addCounted(db(), "ex-21", "expense"));
   });
 });
 

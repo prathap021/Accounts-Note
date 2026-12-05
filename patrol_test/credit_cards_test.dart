@@ -6,13 +6,14 @@ import 'package:patrol/patrol.dart';
 import 'support/steps.dart';
 import 'support/test_app.dart';
 
+/// Credit cards live on the Accounts & cards screen, below the accounts.
 Future<void> _openCards(PatrolIntegrationTester $) async {
   await $.openSettings();
-  // Below Accounts, so it may need a scroll on a small screen.
-  final tile = $('Credit cards');
+  final tile = $('Accounts');
   await $.reveal(tile, scrollIn: find.byType(Scrollable).first);
   await tile.tap();
-  await $(AppBar).$('Credit cards').waitUntilVisible();
+  await $(AppBar).$('Accounts & cards').waitUntilVisible();
+  await $.reveal($('Credit cards'), scrollIn: find.byType(Scrollable).first);
 }
 
 /// A field on the card form, by the label the user reads.
@@ -52,7 +53,7 @@ void main() {
 
     await $('HDFC Millennia').waitUntilVisible();
     expect($('No credit cards yet'), findsNothing);
-    expect($(FloatingActionButton).$('Add card'), findsOneWidget);
+    expect($(const Key('add-card')), findsOneWidget);
   });
 
   patrolTest('card spending is tracked separately from the cash balance', (

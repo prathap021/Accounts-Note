@@ -74,10 +74,11 @@ void main() {
       scrollIn: $.transactionFormList,
     );
 
-    final repeat = $(const Key('repeat-switch'));
+    final repeat = $(const Key('repeat-row'));
     await $.reveal(repeat, scrollIn: $.transactionFormList);
     await repeat.tap();
-    await $(ChoiceChip).containing('Monthly').waitUntilVisible();
+    await $.tapInSheet('Monthly');
+    await $('Monthly, added automatically').waitUntilVisible();
     await $(FilledButton).$('Add transaction').tap();
     await $('Transaction added. It repeats monthly.').waitUntilVisible();
 

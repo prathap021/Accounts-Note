@@ -10,11 +10,28 @@ final categoryRepositoryProvider = Provider<CategoryRepository>((ref) {
   return CategoryRepository();
 });
 
-final categoriesStreamProvider =
-    StreamProvider.family<List<CategoryModel>, TransactionType?>((ref, type) {
+/// Every live category, from one Firestore listener for the whole session.
+///
+/// Home starts it on launch (through [categoryLookupProvider]), so by the
+/// time the add form opens its categories are already in memory — offline
+/// too, from Firestore's cache — instead of the form starting a query of its
+/// own and showing a progress bar.
+final allCategoriesStreamProvider = StreamProvider<List<CategoryModel>>((ref) {
   final uid = ref.watch(currentUidProvider);
   if (uid == null) return Stream.value(const []);
-  return ref.watch(categoryRepositoryProvider).watchCategories(uid, type: type);
+  return ref.watch(categoryRepositoryProvider).watchCategories(uid);
+});
+
+/// The categories of [type] (or all of them, for null), sorted by name.
+/// Filtered from [allCategoriesStreamProvider] rather than queried again.
+final categoriesStreamProvider =
+    Provider.family<AsyncValue<List<CategoryModel>>, TransactionType?>(
+        (ref, type) {
+  final all = ref.watch(allCategoriesStreamProvider);
+  if (type == null) return all;
+  return all.whenData(
+    (list) => [for (final c in list) if (c.type == type) c],
+  );
 });
 
 /// Categories keyed by id, so transaction lists can render each row with its

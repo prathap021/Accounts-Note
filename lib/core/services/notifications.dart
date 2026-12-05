@@ -1,6 +1,7 @@
 import 'dart:async';
+import 'dart:typed_data';
 
-import 'package:flutter/material.dart' show TimeOfDay;
+import 'package:flutter/material.dart' show Color, TimeOfDay;
 import 'package:flutter_local_notifications/flutter_local_notifications.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_timezone/flutter_timezone.dart';
@@ -70,19 +71,87 @@ class LocalNotifications implements AppNotifications {
   /// Bill reminders use ids 2000–2999.
   static const _billIdBase = 2000;
 
-  static const _reminders = AndroidNotificationDetails(
-    'reminders',
+  // Android fixes a channel's sound, vibration and importance the first
+  // time it is created on a phone, and the app cannot change them after.
+  // The first channels were created quiet (default importance, no explicit
+  // sound or vibration), so these are new ones and the old ids are deleted.
+  static const _remindersChannel = 'reminders_v2';
+  static const _alertsChannel = 'budget_alerts_v2';
+  static const _retiredChannels = ['reminders', 'budget_alerts'];
+
+  /// The status-bar icon: the logo mark, white on transparent
+  /// (res/drawable/ic_stat_notify.xml), tinted with the app's teal.
+  static const _icon = 'ic_stat_notify';
+  static const _accent = Color(0xFF0E7C7E);
+
+  /// Two short buzzes.
+  static final _vibration = Int64List.fromList([0, 220, 120, 220]);
+
+  static final _reminders = AndroidNotificationDetails(
+    _remindersChannel,
     'Reminders',
     channelDescription: 'Daily reminder and bills due',
-    importance: Importance.defaultImportance,
+    importance: Importance.high,
+    priority: Priority.high,
+    playSound: true,
+    enableVibration: true,
+    vibrationPattern: _vibration,
+    icon: _icon,
+    color: _accent,
+    category: AndroidNotificationCategory.reminder,
+    ticker: 'Accounts Note reminder',
   );
-  static const _alerts = AndroidNotificationDetails(
-    'budget_alerts',
+  static final _alerts = AndroidNotificationDetails(
+    _alertsChannel,
     'Budget alerts',
     channelDescription: 'When spending reaches a budget',
     importance: Importance.high,
     priority: Priority.high,
+    playSound: true,
+    enableVibration: true,
+    vibrationPattern: _vibration,
+    icon: _icon,
+    color: _accent,
+    category: AndroidNotificationCategory.status,
+    ticker: 'Accounts Note budget alert',
   );
+
+  /// iPhone: show the banner and play the sound even with the app open.
+  static const _ios = DarwinNotificationDetails(
+    presentAlert: true,
+    presentBanner: true,
+    presentList: true,
+    presentSound: true,
+  );
+
+  /// Creates the channels up front with sound and vibration, and removes
+  /// the quiet ones from earlier versions.
+  Future<void> _setUpChannels() async {
+    final android = _plugin
+        .resolvePlatformSpecificImplementation<
+          AndroidFlutterLocalNotificationsPlugin
+        >();
+    if (android == null) return;
+    for (final old in _retiredChannels) {
+      await android.deleteNotificationChannel(channelId: old);
+    }
+    for (final (id, name, description) in [
+      (_remindersChannel, 'Reminders', 'Daily reminder and bills due'),
+      (_alertsChannel, 'Budget alerts', 'When spending reaches a budget'),
+    ]) {
+      await android.createNotificationChannel(
+        AndroidNotificationChannel(
+          id,
+          name,
+          description: description,
+          importance: Importance.high,
+          playSound: true,
+          enableVibration: true,
+          vibrationPattern: _vibration,
+        ),
+      );
+    }
+  }
 
   @override
   Future<void> init() async {
@@ -97,7 +166,7 @@ class LocalNotifications implements AppNotifications {
       }
       await _plugin.initialize(
         settings: const InitializationSettings(
-          android: AndroidInitializationSettings('@mipmap/ic_launcher'),
+          android: AndroidInitializationSettings(_icon),
           iOS: DarwinInitializationSettings(
             requestAlertPermission: false,
             requestBadgePermission: false,
@@ -110,6 +179,7 @@ class LocalNotifications implements AppNotifications {
         },
       );
       _ready = true;
+      await _setUpChannels();
     } catch (e) {
       appLog('Notifications unavailable: $e');
     }
@@ -167,9 +237,9 @@ class LocalNotifications implements AppNotifications {
         title: 'Add your expenses',
         body: 'Note down what you spent today, while you remember it.',
         scheduledDate: _nextAt(at),
-        notificationDetails: const NotificationDetails(
+        notificationDetails: NotificationDetails(
           android: _reminders,
-          iOS: DarwinNotificationDetails(),
+          iOS: _ios,
         ),
         androidScheduleMode: AndroidScheduleMode.inexactAllowWhileIdle,
         matchDateTimeComponents: DateTimeComponents.time,
@@ -206,9 +276,9 @@ class LocalNotifications implements AppNotifications {
           title: r.title,
           body: r.body,
           scheduledDate: tz.TZDateTime.from(r.at, tz.local),
-          notificationDetails: const NotificationDetails(
+          notificationDetails: NotificationDetails(
             android: _reminders,
-            iOS: DarwinNotificationDetails(),
+            iOS: _ios,
           ),
           androidScheduleMode: AndroidScheduleMode.inexactAllowWhileIdle,
         );
@@ -231,9 +301,9 @@ class LocalNotifications implements AppNotifications {
         id: id,
         title: title,
         body: body,
-        notificationDetails: const NotificationDetails(
+        notificationDetails: NotificationDetails(
           android: _alerts,
-          iOS: DarwinNotificationDetails(),
+          iOS: _ios,
         ),
         payload: action,
       );

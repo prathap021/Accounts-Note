@@ -12,6 +12,7 @@ import '../providers/automation_provider.dart';
 import '../core/sync/background_sync.dart';
 import '../providers/subscription_provider.dart';
 import '../providers/sync_provider.dart';
+import 'app_tab_bar.dart';
 
 /// Persistent bottom navigation for top-level tabs (ShellRoute).
 /// Also starts the subscription controller, which must be listening to the
@@ -127,7 +128,6 @@ class _AppScaffoldState extends ConsumerState<AppScaffold>
   Widget build(BuildContext context) {
     final location = GoRouterState.of(context).matchedLocation;
     final currentIndex = _currentIndex(location);
-    final scheme = Theme.of(context).colorScheme;
 
     // Purchases can arrive at any time (a renewal on launch, a purchase that
     // finished while the app was closed), so the controller is kept listening
@@ -155,9 +155,6 @@ class _AppScaffoldState extends ConsumerState<AppScaffold>
       );
     });
 
-    final dark = Theme.of(context).brightness == Brightness.dark;
-    const barRadius = BorderRadius.all(Radius.circular(28));
-
     return Scaffold(
       // The bar floats on the canvas, but pages stop above it (no
       // extendBody): each tab's own Scaffold places its button relative to
@@ -167,39 +164,18 @@ class _AppScaffoldState extends ConsumerState<AppScaffold>
         top: false,
         minimum: const EdgeInsets.only(bottom: 10),
         child: Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 14),
-          child: DecoratedBox(
-            decoration: BoxDecoration(
-              borderRadius: barRadius,
-              border: dark ? Border.all(color: scheme.outlineVariant) : null,
-              boxShadow: [
-                BoxShadow(
-                  color: Colors.black.withValues(alpha: dark ? 0.4 : 0.10),
-                  blurRadius: 28,
-                  offset: const Offset(0, 10),
-                ),
-              ],
-            ),
-            child: ClipRRect(
-              borderRadius: barRadius,
-              child: NavigationBar(
-                selectedIndex: currentIndex,
-                onDestinationSelected: (i) {
-                  if (i == currentIndex) return;
-                  HapticFeedback.selectionClick();
-                  context.go(_tabs[i].$1);
-                },
-                destinations: [
-                  for (final tab in _tabs)
-                    NavigationDestination(
-                      icon: Icon(tab.$2),
-                      selectedIcon: Icon(tab.$3),
-                      label: tab.$4,
-                      tooltip: tab.$4,
-                    ),
-                ],
-              ),
-            ),
+          padding: const EdgeInsets.symmetric(horizontal: 16),
+          child: AppTabBar(
+            selectedIndex: currentIndex,
+            onSelected: (i) {
+              if (i == currentIndex) return;
+              HapticFeedback.selectionClick();
+              context.go(_tabs[i].$1);
+            },
+            tabs: [
+              for (final tab in _tabs)
+                AppTab(icon: tab.$2, selectedIcon: tab.$3, label: tab.$4),
+            ],
           ),
         ),
       ),

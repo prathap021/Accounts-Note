@@ -42,6 +42,8 @@ class ReportData {
            transactions
                .where(
                  (t) =>
+                     // Card bill payments: their purchases are already in.
+                     !t.isCardSettlement &&
                      !t.date.isBefore(range.start) &&
                      !t.date.isAfter(range.end),
                )

@@ -15,18 +15,27 @@ void main() {
           p: (p.priceLabel, p.dailyLimit),
       };
       expect(table, {
-        SubscriptionPlan.free: ('\$0', 14),
-        SubscriptionPlan.basic: ('\$1', 60),
-        SubscriptionPlan.standard: ('\$2', 120),
-        SubscriptionPlan.premium: ('\$3', 200),
+        SubscriptionPlan.free: ('\$0', 20),
+        SubscriptionPlan.basic: ('\$0.99', 50),
+        SubscriptionPlan.standard: ('\$1.99', 100),
+        SubscriptionPlan.premium: ('\$2.99', 300),
       });
+      expect(
+        [for (final p in SubscriptionPlan.values) p.inrPriceLabel],
+        ['₹0', '₹49', '₹99', '₹199'],
+      );
     });
 
     test('plans are shown as a month of the daily cap', () {
-      expect(SubscriptionPlan.free.monthlyLimit, 420);
-      expect(SubscriptionPlan.basic.monthlyLimit, 1800);
-      expect(SubscriptionPlan.standard.monthlyLimit, 3600);
-      expect(SubscriptionPlan.premium.monthlyLimit, 6000);
+      expect(SubscriptionPlan.free.monthlyLimit, 600);
+      expect(SubscriptionPlan.basic.monthlyLimit, 1500);
+      expect(SubscriptionPlan.standard.monthlyLimit, 3000);
+      expect(SubscriptionPlan.premium.monthlyLimit, 9000);
+    });
+
+    test('the free plan covers everyday personal use', () {
+      expect(SubscriptionPlan.free.dailyLimit, greaterThanOrEqualTo(20),
+          reason: 'a handful a day, with room to catch up a missed day');
     });
 
     test('store product ids map back to their plans', () {
@@ -50,17 +59,31 @@ void main() {
       expect(SubscriptionPlan.fromProductId('something_else'), isNull);
     });
 
-    test('a year costs twelve months less \$1, or less ₹99 in India', () {
-      for (final (plan, usd, inr) in [
-        (SubscriptionPlan.basic, '\$11', '₹1,089'),
-        (SubscriptionPlan.standard, '\$23', '₹2,289'),
-        (SubscriptionPlan.premium, '\$35', '₹3,489'),
+    test('a year costs about eight months, a saving of over 30%', () {
+      double amount(String label) =>
+          double.parse(label.replaceAll(RegExp(r'[^0-9.]'), ''));
+      for (final (plan, usd, inr, usdSave, inrSave) in [
+        (SubscriptionPlan.basic, '\$7.99', '₹399', '\$3.89', '₹189'),
+        (SubscriptionPlan.standard, '\$15.99', '₹799', '\$7.89', '₹389'),
+        (SubscriptionPlan.premium, '\$23.99', '₹1,499', '\$11.89', '₹889'),
       ]) {
         expect(plan.listPrice('USD', BillingPeriod.yearly), usd);
         expect(plan.listPrice('INR', BillingPeriod.yearly), inr);
+        expect(plan.listYearlySaving('USD'), usdSave);
+        expect(plan.listYearlySaving('INR'), inrSave);
+
+        // The stated saving is exactly twelve months less the year, and
+        // over 30% of it, in both currencies.
+        for (final c in ['USD', 'INR']) {
+          final monthly12 = amount(plan.listPrice(c)) * 12;
+          final yearly = amount(plan.listPrice(c, BillingPeriod.yearly));
+          expect(amount(plan.listYearlySaving(c)),
+              closeTo(monthly12 - yearly, 0.001), reason: '$plan $c');
+          expect((monthly12 - yearly) / monthly12, greaterThan(0.30),
+              reason: '$plan $c');
+        }
       }
-      expect(SubscriptionPlan.yearlySaving('INR'), '₹99');
-      expect(SubscriptionPlan.yearlySaving('EUR'), '\$1');
+      expect(SubscriptionPlan.yearlySaving('INR'), 'over 30%');
     });
 
     test('plans are ordered cheapest first', () {

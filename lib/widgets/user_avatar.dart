@@ -113,7 +113,14 @@ class _UserAvatarState extends State<UserAvatar> {
             ),
             if (_image != null)
               Image(
-                image: _image!,
+                // Decoded at the size it is drawn, not the photo's own: a
+                // 1000-pixel picture in a 40-pixel circle would otherwise sit
+                // in memory at full size.
+                image: ResizeImage.resizeIfNeeded(
+                  (diameter * MediaQuery.devicePixelRatioOf(context)).ceil(),
+                  null,
+                  _image!,
+                ),
                 fit: BoxFit.cover,
                 gaplessPlayback: true,
                 // Anything unreadable falls through to the initials below.

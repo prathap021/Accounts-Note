@@ -143,95 +143,18 @@ void main() {
     expect(balance(1500, currency: 'JPY'), '¥ 1,500');
   });
 
-  patrolTest('About offers rating the app and checking for updates', ($) async {
+  patrolTest('About offers rating, feedback and the policies', ($) async {
     await launchSignedIn($);
     await $.openSettings();
 
     final rate = $('Rate Accounts Note');
     await $.reveal(rate, scrollIn: find.byType(Scrollable).first);
     expect($('Leave a review on Google Play'), findsOneWidget);
-
-    final check = $('Check for updates');
-    await $.reveal(check, scrollIn: find.byType(Scrollable).first);
-    await check.tap();
-    // This build was installed by the test runner, not from Google Play.
-    await $(
-      'Updates are only available for the Google Play version of the app.',
-    ).waitUntilVisible();
-  });
-
-  patrolTest('a backup moves every transaction into another account', (
-    $,
-  ) async {
-    final (backend, asha) = await launchSignedIn(
-      $,
-      seed: (backend, user) async {
-        await backend.seedTransaction(
-          user.uid,
-          id: 'b-pay',
-          type: TransactionType.income,
-          amount: 25000,
-          category: 'Salary',
-          note: 'October salary',
-        );
-        await backend.seedTransaction(
-          user.uid,
-          id: 'b-food',
-          amount: 640,
-          category: 'Food',
-          note: 'Groceries',
-        );
-        await backend.seedUser(
-          email: 'ravi@example.com',
-          displayName: 'Ravi Kumar',
-          signedIn: false,
-        );
-        // Setting Ravi up signed him in and out; Asha is the one using the
-        // phone.
-        await backend.auth.signInWithEmailAndPassword(
-          email: user.email,
-          password: testPassword,
-        );
-      },
-    );
-
-    // Asha backs up. The file is made from her cloud copy.
-    await $.openSettings();
-    final backup = $('Back up now');
-    await $.reveal(backup, scrollIn: find.byType(Scrollable).first);
-    await backup.tap();
-    await $('Backup ready with 2 transactions.').waitUntilVisible();
-    expect(
-      backend.backupFiles.lastSharedName,
-      matches(RegExp(r'^accounts_note_backup_\d{4}-\d{2}-\d{2}\.json$')),
-    );
-
-    // Ravi signs in on the same phone and imports it.
-    await $.dismissSnackBars();
-    await $('Log out').scrollTo();
-    await $('Log out').tap();
-    await $.dialog.$('Log out').tap();
-    await $('Continue with Email').waitUntilVisible();
-    await $.signInWithEmail('ravi@example.com', testPassword);
-    await $.expectDashboard();
-    expect($('October salary'), findsNothing);
-
-    await $.openSettings();
-    final import = $('Import a backup');
-    await $.reveal(import, scrollIn: find.byType(Scrollable).first);
-    await import.tap();
-    await $('Import this backup?').waitUntilVisible();
-    expect($('2 transactions'), findsOneWidget);
-    await $.dialog.$('Import').tap();
-    await $('Imported 2 transactions.').waitUntilVisible();
-
-    await $.leaveSettings();
-    await $.openTab('Activity');
-    await $('October salary').waitUntilVisible();
-    expect($('Groceries'), findsOneWidget);
-
-    // Asha's own account still has them too.
-    final ashaTx = await backend.cloudTransactions(asha.uid);
-    expect(ashaTx, hasLength(2));
+    for (final row in ['Send feedback', 'Privacy policy', 'Terms of use']) {
+      await $.reveal($(row), scrollIn: find.byType(Scrollable).first);
+    }
+    // Updates come from Google Play on their own; the app offers a restart
+    // when one has downloaded.
+    expect($('Check for updates'), findsNothing);
   });
 }

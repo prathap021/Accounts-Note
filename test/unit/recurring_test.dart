@@ -229,7 +229,7 @@ void main() {
         final now = DateTime.now();
         await firestore
             .doc(FirestorePaths.usageDay(testUid, todayKey(now)))
-            .set({'income': 0, 'expense': 12, 'lastTxId': 'x'});
+            .set({'income': 0, 'expense': 18, 'lastTxId': 'x'});
         final start = DateTime(now.year, now.month, now.day - 10, 7);
         await saveRule(
           rule(frequency: RecurrenceFrequency.daily, start: start, last: start),
@@ -238,7 +238,7 @@ void main() {
         final made = await container
             .read(recurringRunnerProvider)
             .run(now: now);
-        expect(made, 2, reason: '14 a day on Free, 12 already used');
+        expect(made, 2, reason: '20 a day on Free, 18 already used');
         final last = (await storedRule('r1')).lastGenerated!;
         expect(last.isBefore(now), isTrue);
         expect(last.day, start.add(const Duration(days: 2)).day);

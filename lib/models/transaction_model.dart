@@ -30,6 +30,14 @@ class TransactionModel extends Equatable {
   /// The account's name at the time, denormalized like [categoryName].
   final String? accountName;
 
+  /// Set on a credit card bill payment: the card this pays off. The entry
+  /// itself is a cash expense (money leaving an account), and it brings the
+  /// card's outstanding down by its amount.
+  final String? settlesCardId;
+
+  /// The card's display name at the time, denormalized like [categoryName].
+  final String? settlesCardName;
+
   /// A photo of the receipt is stored (users/{uid}/receipts/{id}).
   final bool hasReceipt;
   final bool isRecurring;
@@ -67,6 +75,8 @@ class TransactionModel extends Equatable {
     this.creditCardName,
     this.accountId,
     this.accountName,
+    this.settlesCardId,
+    this.settlesCardName,
     this.hasReceipt = false,
     this.isRecurring = false,
     this.recurringId,
@@ -97,6 +107,9 @@ class TransactionModel extends Equatable {
   /// Settled in cash, bank or UPI — money that actually moved.
   bool get isCash => !isOnCard;
 
+  /// A payment towards a credit card's bill.
+  bool get isCardSettlement => settlesCardId != null;
+
   /// The offset used for the daily limit: the one recorded at creation, or
   /// this device's for entries that predate the field.
   int get usageTzOffsetMinutes =>
@@ -119,6 +132,8 @@ class TransactionModel extends Equatable {
     String? accountId,
     String? accountName,
     bool clearAccount = false,
+    String? settlesCardId,
+    String? settlesCardName,
     bool? hasReceipt,
     bool? isRecurring,
     String? recurringId,
@@ -144,6 +159,8 @@ class TransactionModel extends Equatable {
       creditCardName: creditCardName ?? this.creditCardName,
       accountId: clearAccount ? null : (accountId ?? this.accountId),
       accountName: clearAccount ? null : (accountName ?? this.accountName),
+      settlesCardId: settlesCardId ?? this.settlesCardId,
+      settlesCardName: settlesCardName ?? this.settlesCardName,
       hasReceipt: hasReceipt ?? this.hasReceipt,
       isRecurring: isRecurring ?? this.isRecurring,
       recurringId: recurringId ?? this.recurringId,
@@ -174,6 +191,8 @@ class TransactionModel extends Equatable {
       'creditCardName': creditCardName,
       'accountId': accountId,
       'accountName': accountName,
+      'settlesCardId': settlesCardId,
+      'settlesCardName': settlesCardName,
       'hasReceipt': hasReceipt,
       'isRecurring': isRecurring,
       'recurringId': recurringId,
@@ -200,6 +219,8 @@ class TransactionModel extends Equatable {
       'creditCardName': creditCardName,
       'accountId': accountId,
       'accountName': accountName,
+      'settlesCardId': settlesCardId,
+      'settlesCardName': settlesCardName,
       'hasReceipt': hasReceipt,
       'isRecurring': isRecurring,
       'recurringId': recurringId,
@@ -234,6 +255,8 @@ class TransactionModel extends Equatable {
       creditCardName: map['creditCardName'] as String?,
       accountId: map['accountId'] as String?,
       accountName: map['accountName'] as String?,
+      settlesCardId: map['settlesCardId'] as String?,
+      settlesCardName: map['settlesCardName'] as String?,
       hasReceipt: map['hasReceipt'] as bool? ?? false,
       isRecurring: map['isRecurring'] as bool? ?? false,
       recurringId: map['recurringId'] as String?,
@@ -266,6 +289,8 @@ class TransactionModel extends Equatable {
       creditCardName: data['creditCardName'] as String?,
       accountId: data['accountId'] as String?,
       accountName: data['accountName'] as String?,
+      settlesCardId: data['settlesCardId'] as String?,
+      settlesCardName: data['settlesCardName'] as String?,
       hasReceipt: data['hasReceipt'] as bool? ?? false,
       isRecurring: data['isRecurring'] as bool? ?? false,
       recurringId: data['recurringId'] as String?,
@@ -292,6 +317,8 @@ class TransactionModel extends Equatable {
         creditCardName,
         accountId,
         accountName,
+        settlesCardId,
+        settlesCardName,
         hasReceipt,
         isRecurring,
         recurringId,

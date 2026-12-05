@@ -1,7 +1,10 @@
+import 'dart:async';
+
 import 'package:cloud_firestore/cloud_firestore.dart';
 
 import '../../core/constants/app_constants.dart';
 import '../../core/utils/result.dart';
+import 'queued_write.dart';
 import '../../models/category_model.dart';
 
 class CategoryRepository {
@@ -26,7 +29,7 @@ class CategoryRepository {
   Future<Result<CategoryModel>> addCategory(String uid, CategoryModel category) async {
     try {
       final ref = _col(uid).doc();
-      await ref.set(category.toMap());
+      await commitOrQueue(ref.set(category.toMap()));
       return Result.success(
         CategoryModel(
           id: ref.id,
@@ -44,7 +47,8 @@ class CategoryRepository {
 
   Future<Result<void>> updateCategory(String uid, CategoryModel category) async {
     try {
-      await _col(uid).doc(category.id).update(category.toMap());
+      await commitOrQueue(
+          _col(uid).doc(category.id).update(category.toMap()));
       return Result.success(null);
     } catch (e) {
       return Result.failure(AppFailure.fromException(e));
@@ -61,15 +65,24 @@ class CategoryRepository {
     TransactionType type,
   ) async {
     try {
-      final snap = await _col(uid)
+      final query = _col(uid)
           .where('type', isEqualTo: type.name)
           .where('name', isEqualTo: fallbackName)
-          .limit(1)
-          .get();
+          .limit(1);
+      // The device's copy first, so this answers at once offline; the server
+      // only when the cache has nothing, and not for long.
+      var snap = await query.get(const GetOptions(source: Source.cache));
+      if (snap.docs.isEmpty) {
+        try {
+          snap = await query.get().timeout(kWriteAckTimeout);
+        } on TimeoutException {
+          // Offline with nothing cached: create one below.
+        }
+      }
       if (snap.docs.isNotEmpty) {
         final doc = snap.docs.first;
         if (doc.data()['isArchived'] == true) {
-          await doc.reference.update({'isArchived': false});
+          await commitOrQueue(doc.reference.update({'isArchived': false}));
         }
         return Result.success(CategoryModel.fromDoc(doc));
       }
@@ -92,7 +105,7 @@ class CategoryRepository {
 
   Future<Result<void>> deleteCategory(String uid, String categoryId) async {
     try {
-      await _col(uid).doc(categoryId).delete();
+      await commitOrQueue(_col(uid).doc(categoryId).delete());
       return Result.success(null);
     } catch (e) {
       return Result.failure(AppFailure.fromException(e));

@@ -149,35 +149,4 @@ void main() {
     await thumb.tap();
     await $(const Key('receipt-full')).waitUntilVisible();
   });
-
-  patrolTest('entries are imported from a CSV file, once', ($) async {
-    final (backend, _) = await launchSignedIn($);
-    final today = DateFormat('yyyy-MM-dd').format(DateTime.now());
-    backend.csvImport.nextFile =
-        'Date,Type,Category,Amount,Note\n'
-        '$today 08:00,Expense,Food,180,Imported breakfast\n'
-        '$today 09:00,Income,Freelance,2500,Imported gig\n';
-
-    Future<void> importFile() async {
-      await $.openSettings();
-      final tile = $('Import from CSV');
-      await $.reveal(tile, scrollIn: find.byType(Scrollable).first);
-      await tile.tap();
-      await $('Import 2 entries?').waitUntilVisible();
-      expect($('1 income · 1 expense'), findsOneWidget);
-      await $.dialog.$('Import').tap();
-    }
-
-    await importFile();
-    await $('Imported 2 entries.').waitUntilVisible();
-    await $.dismissSnackBars();
-    await $.leaveSettings();
-    await $.openTab('Activity');
-    await $('Imported breakfast').waitUntilVisible();
-    expect($('Imported gig'), findsOneWidget);
-
-    await $.openTab('Home');
-    await importFile();
-    await $('Imported 0 entries (2 already here).').waitUntilVisible();
-  });
 }

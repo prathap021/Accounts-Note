@@ -213,7 +213,7 @@ class _CategoryList extends ConsumerWidget {
         child: Center(
           child: AppErrorState(
             message: "We couldn't load your categories.",
-            onRetry: () => ref.invalidate(categoriesStreamProvider(type)),
+            onRetry: () => ref.invalidate(allCategoriesStreamProvider),
           ),
         ),
       ),
@@ -351,7 +351,7 @@ class _CategoryFormSheetState extends ConsumerState<_CategoryFormSheet> {
         left: AppSpacing.xl,
         right: AppSpacing.xl,
         top: AppSpacing.sm,
-        bottom: MediaQuery.of(context).viewInsets.bottom + AppSpacing.xl,
+        bottom: MediaQuery.viewInsetsOf(context).bottom + AppSpacing.xl,
       ),
       child: SingleChildScrollView(
         child: Column(

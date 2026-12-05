@@ -3,6 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../core/constants/app_constants.dart';
 import '../../core/utils/result.dart';
+import 'queued_write.dart';
 import '../../models/recurring_rule.dart';
 
 /// Recurring rules, `users/{uid}/recurringTransactions/{id}`. Firestore's
@@ -32,7 +33,7 @@ class RecurringRepository {
 
   Future<Result<void>> save(String uid, RecurringRule rule) async {
     try {
-      await _col(uid).doc(rule.id).set(rule.toMap());
+      await commitOrQueue(_col(uid).doc(rule.id).set(rule.toMap()));
       return Result.success(null);
     } catch (e) {
       return Result.failure(AppFailure.fromException(e));
@@ -41,7 +42,7 @@ class RecurringRepository {
 
   Future<Result<void>> delete(String uid, String id) async {
     try {
-      await _col(uid).doc(id).delete();
+      await commitOrQueue(_col(uid).doc(id).delete());
       return Result.success(null);
     } catch (e) {
       return Result.failure(AppFailure.fromException(e));

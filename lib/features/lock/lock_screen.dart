@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
@@ -161,25 +162,44 @@ class _LockScreenState extends ConsumerState<LockScreen> {
             child: Column(
               mainAxisSize: MainAxisSize.min,
               children: [
-                const AppLogo(size: 64),
+                const AppLogo(size: 60),
                 const SizedBox(height: AppSpacing.lg),
-                Text('Enter your PIN', style: theme.textTheme.titleLarge),
-                const SizedBox(height: AppSpacing.sm),
-                SizedBox(
-                  height: 36,
-                  child: Text(
-                    waiting
-                        ? 'Too many tries. Try again in $secondsLeft s.'
-                        : _error ?? '',
-                    key: const Key('lock-message'),
-                    textAlign: TextAlign.center,
-                    style: theme.textTheme.bodySmall?.copyWith(
-                      color: theme.colorScheme.error,
+                Text(
+                  'Enter your PIN',
+                  style: theme.textTheme.headlineSmall?.copyWith(
+                    fontWeight: FontWeight.w800,
+                  ),
+                ),
+                const SizedBox(height: AppSpacing.xs),
+                Text(
+                  'Accounts Note is locked',
+                  style: theme.textTheme.bodyMedium?.copyWith(
+                    color: theme.colorScheme.onSurfaceVariant,
+                  ),
+                ),
+                // Room for two lines, so a longer message is never clipped.
+                ConstrainedBox(
+                  constraints: const BoxConstraints(minHeight: 52),
+                  child: Padding(
+                    padding: const EdgeInsets.symmetric(
+                      vertical: AppSpacing.sm,
+                    ),
+                    child: Text(
+                      waiting
+                          ? 'Too many tries. Try again in $secondsLeft s.'
+                          : _error ?? '',
+                      key: const Key('lock-message'),
+                      textAlign: TextAlign.center,
+                      maxLines: 2,
+                      style: theme.textTheme.bodySmall?.copyWith(
+                        color: theme.colorScheme.error,
+                        fontWeight: FontWeight.w600,
+                      ),
                     ),
                   ),
                 ),
                 PinPad(
-                  key: ValueKey(_pinKey),
+                  errorCount: _pinKey,
                   enabled: !waiting,
                   onCompleted: _submit,
                   onBiometrics: s.biometrics
@@ -188,7 +208,7 @@ class _LockScreenState extends ConsumerState<LockScreen> {
                             .unlockWithBiometrics()
                       : null,
                 ),
-                const SizedBox(height: AppSpacing.lg),
+                const SizedBox(height: AppSpacing.sm),
                 TextButton(
                   onPressed: _forgot,
                   child: const Text('Forgot PIN?'),
@@ -202,106 +222,274 @@ class _LockScreenState extends ConsumerState<LockScreen> {
   }
 }
 
-/// Four dots and a number pad. Calls [onCompleted] with the fourth digit.
+/// Four dots and a round-key number pad. Calls [onCompleted] with the fourth
+/// digit, then clears itself for the next try.
+///
+/// Raise [errorCount] to report a wrong PIN: the dots shake and flash red.
 class PinPad extends StatefulWidget {
   const PinPad({
     super.key,
     required this.onCompleted,
     this.onBiometrics,
     this.enabled = true,
+    this.errorCount = 0,
   });
 
   final ValueChanged<String> onCompleted;
   final VoidCallback? onBiometrics;
   final bool enabled;
+  final int errorCount;
+
+  static const length = 4;
 
   @override
   State<PinPad> createState() => _PinPadState();
 }
 
-class _PinPadState extends State<PinPad> {
+class _PinPadState extends State<PinPad> with SingleTickerProviderStateMixin {
   String _pin = '';
 
+  late final AnimationController _shake = AnimationController(
+    vsync: this,
+    duration: const Duration(milliseconds: 450),
+  );
+
+  @override
+  void didUpdateWidget(covariant PinPad old) {
+    super.didUpdateWidget(old);
+    if (widget.errorCount != old.errorCount) {
+      setState(() => _pin = '');
+      _shake.forward(from: 0);
+    }
+  }
+
+  @override
+  void dispose() {
+    _shake.dispose();
+    super.dispose();
+  }
+
   void _press(String digit) {
-    if (!widget.enabled || _pin.length >= 4) return;
+    if (!widget.enabled || _pin.length >= PinPad.length) return;
     HapticFeedback.selectionClick();
     setState(() => _pin += digit);
-    if (_pin.length == 4) {
+    if (_pin.length == PinPad.length) {
       final pin = _pin;
+      // A beat to show the last dot fill before moving on.
       Future<void>.delayed(const Duration(milliseconds: 120), () {
-        if (mounted) widget.onCompleted(pin);
+        if (!mounted) return;
+        widget.onCompleted(pin);
+        if (mounted) setState(() => _pin = '');
       });
     }
   }
 
   void _back() {
     if (_pin.isEmpty) return;
+    HapticFeedback.selectionClick();
     setState(() => _pin = _pin.substring(0, _pin.length - 1));
   }
 
+  static const _letters = {
+    '2': 'ABC',
+    '3': 'DEF',
+    '4': 'GHI',
+    '5': 'JKL',
+    '6': 'MNO',
+    '7': 'PQRS',
+    '8': 'TUV',
+    '9': 'WXYZ',
+  };
+
   @override
   Widget build(BuildContext context) {
-    final scheme = Theme.of(context).colorScheme;
-    Widget key(String label, {VoidCallback? onTap, Widget? child}) => SizedBox(
-      width: 72,
-      height: 64,
-      child: TextButton(
-        key: Key('pin-$label'),
-        onPressed: widget.enabled ? onTap : null,
-        style: TextButton.styleFrom(shape: const CircleBorder()),
-        child:
-            child ??
-            Text(label, style: Theme.of(context).textTheme.headlineSmall),
+    final theme = Theme.of(context);
+    final scheme = theme.colorScheme;
+    final dark = theme.brightness == Brightness.dark;
+    final keyColor = dark
+        ? scheme.surfaceContainerHigh
+        : scheme.primary.withValues(alpha: 0.07);
+    // Smaller keys on short screens, so the whole pad and the buttons around
+    // it fit without scrolling.
+    final short = MediaQuery.sizeOf(context).height < 720;
+    final size = short ? 62.0 : 74.0;
+    final rowGap = short ? 10.0 : 14.0;
+
+    Widget digitKey(String d) => _RoundKey(
+      key: Key('pin-$d'),
+      size: size,
+      color: keyColor,
+      onTap: widget.enabled ? () => _press(d) : null,
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Text(
+            d,
+            style: theme.textTheme.headlineMedium?.copyWith(
+              fontWeight: FontWeight.w600,
+              height: 1.1,
+            ),
+          ),
+          SizedBox(
+            height: 13,
+            child: Text(
+              _letters[d] ?? '',
+              style: theme.textTheme.labelSmall?.copyWith(
+                fontSize: 9.5,
+                letterSpacing: 1.6,
+                fontWeight: FontWeight.w700,
+                color: scheme.onSurfaceVariant,
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
+
+    Widget row(List<Widget> keys) => Padding(
+      padding: EdgeInsets.only(bottom: rowGap),
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          for (var i = 0; i < keys.length; i++) ...[
+            if (i > 0) const SizedBox(width: 22),
+            keys[i],
+          ],
+        ],
       ),
     );
 
     return Column(
+      mainAxisSize: MainAxisSize.min,
       children: [
-        Row(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            for (var i = 0; i < 4; i++)
-              Container(
-                margin: const EdgeInsets.all(AppSpacing.sm),
-                width: 14,
-                height: 14,
-                decoration: BoxDecoration(
-                  shape: BoxShape.circle,
-                  color: i < _pin.length ? scheme.primary : Colors.transparent,
-                  border: Border.all(color: scheme.primary, width: 2),
-                ),
-              ),
-          ],
-        ),
-        const SizedBox(height: AppSpacing.lg),
-        for (final row in const [
-          ['1', '2', '3'],
-          ['4', '5', '6'],
-          ['7', '8', '9'],
-        ])
-          Row(
-            mainAxisSize: MainAxisSize.min,
-            children: [for (final d in row) key(d, onTap: () => _press(d))],
-          ),
-        Row(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            widget.onBiometrics == null
-                ? const SizedBox(width: 72, height: 64)
-                : key(
-                    'fingerprint',
-                    onTap: widget.onBiometrics,
-                    child: const Icon(Icons.fingerprint_rounded, size: 30),
+        AnimatedBuilder(
+          animation: _shake,
+          builder: (context, child) {
+            final t = _shake.value;
+            final dx = _shake.isAnimating
+                ? math.sin(t * math.pi * 6) * 14 * (1 - t)
+                : 0.0;
+            return Transform.translate(offset: Offset(dx, 0), child: child);
+          },
+          child: Semantics(
+            label: '${_pin.length} of ${PinPad.length} digits entered',
+            child: Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                for (var i = 0; i < PinPad.length; i++)
+                  AnimatedBuilder(
+                    animation: _shake,
+                    builder: (context, _) {
+                      final filled = i < _pin.length;
+                      final error = _shake.isAnimating;
+                      final color = error ? scheme.error : scheme.primary;
+                      return AnimatedContainer(
+                        duration: const Duration(milliseconds: 160),
+                        curve: Curves.easeOutBack,
+                        margin: const EdgeInsets.symmetric(horizontal: 11),
+                        width: filled ? 18 : 15,
+                        height: filled ? 18 : 15,
+                        decoration: BoxDecoration(
+                          shape: BoxShape.circle,
+                          color: filled || error ? color : Colors.transparent,
+                          border: Border.all(
+                            color: filled || error
+                                ? color
+                                : scheme.onSurfaceVariant.withValues(
+                                    alpha: 0.5,
+                                  ),
+                            width: 2,
+                          ),
+                        ),
+                      );
+                    },
                   ),
-            key('0', onTap: () => _press('0')),
-            key(
-              'back',
-              onTap: _back,
-              child: const Icon(Icons.backspace_outlined),
+              ],
             ),
-          ],
+          ),
+        ),
+        SizedBox(height: short ? AppSpacing.lg : AppSpacing.xxl),
+        AnimatedOpacity(
+          opacity: widget.enabled ? 1 : 0.4,
+          duration: const Duration(milliseconds: 200),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              row([digitKey('1'), digitKey('2'), digitKey('3')]),
+              row([digitKey('4'), digitKey('5'), digitKey('6')]),
+              row([digitKey('7'), digitKey('8'), digitKey('9')]),
+              row([
+                widget.onBiometrics == null
+                    ? SizedBox(width: size, height: size)
+                    : _RoundKey(
+                        key: const Key('pin-fingerprint'),
+                        size: size,
+                        tooltip: 'Use fingerprint',
+                        onTap: widget.enabled ? widget.onBiometrics : null,
+                        child: Icon(
+                          Icons.fingerprint_rounded,
+                          size: 34,
+                          color: scheme.primary,
+                        ),
+                      ),
+                digitKey('0'),
+                _RoundKey(
+                  key: const Key('pin-back'),
+                  size: size,
+                  tooltip: 'Delete',
+                  onTap: widget.enabled ? _back : null,
+                  onLongPress: widget.enabled
+                      ? () => setState(() => _pin = '')
+                      : null,
+                  child: Icon(
+                    Icons.backspace_outlined,
+                    color: scheme.onSurfaceVariant,
+                  ),
+                ),
+              ]),
+            ],
+          ),
         ),
       ],
     );
+  }
+}
+
+/// A round keypad key: tinted when it carries a digit, clear for the icons.
+class _RoundKey extends StatelessWidget {
+  const _RoundKey({
+    super.key,
+    required this.size,
+    required this.child,
+    this.color = Colors.transparent,
+    this.onTap,
+    this.onLongPress,
+    this.tooltip,
+  });
+
+  final double size;
+  final Widget child;
+  final Color color;
+  final VoidCallback? onTap;
+  final VoidCallback? onLongPress;
+  final String? tooltip;
+
+  @override
+  Widget build(BuildContext context) {
+    final key = SizedBox(
+      width: size,
+      height: size,
+      child: Material(
+        color: color,
+        shape: const CircleBorder(),
+        clipBehavior: Clip.antiAlias,
+        child: InkWell(
+          onTap: onTap,
+          onLongPress: onLongPress,
+          child: Center(child: child),
+        ),
+      ),
+    );
+    return tooltip == null ? key : Tooltip(message: tooltip!, child: key);
   }
 }

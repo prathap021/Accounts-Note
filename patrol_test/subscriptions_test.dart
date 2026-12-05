@@ -22,7 +22,8 @@ extension on FakeBackend {
 extension on PatrolIntegrationTester {
   Future<void> openPlans() async {
     await openSettings();
-    final tile = this('Subscription');
+    // The plan lives on the profile card at the top of Settings.
+    final tile = this(const Key('profile-plan'));
     await reveal(tile, scrollIn: find.byType(Scrollable).first);
     await tile.tap();
     await this('PLANS').waitUntilVisible();
@@ -59,15 +60,15 @@ extension on PatrolIntegrationTester {
 
 void main() {
   patrolTest(
-    'a free user gets 14 a day in any mix, then is offered the plans',
+    'a free user gets 20 a day in any mix, then is offered the plans',
     ($) async {
       await launchSignedIn(
         $,
         seed: (backend, user) =>
-            backend.seedUsage(user.uid, income: 8, expense: 5),
+            backend.seedUsage(user.uid, income: 11, expense: 8),
       );
 
-      // The 14th of the day still goes in, whatever its type.
+      // The 20th of the day still goes in, whatever its type.
       await $.addTransaction(
         type: TransactionType.expense,
         amount: 450,
@@ -75,14 +76,14 @@ void main() {
       );
       await $.dismissSnackBars();
 
-      // The 15th is stopped before the form even opens.
+      // The 21st is stopped before the form even opens.
       await $.startAdding(TransactionType.income);
       await $('Daily limit reached').waitUntilVisible();
       expect(
         $(
           RegExp(
-            r"You've added 14 of 14 entries today \(income and expense "
-            r'together\) on the Free plan\. Upgrade for up to 200 a day',
+            r"You've added 20 of 20 entries today \(income and expense "
+            r'together\) on the Free plan\. Upgrade for up to 300 a day',
           ),
         ),
         findsOneWidget,
@@ -121,13 +122,13 @@ void main() {
       await $.openPlans();
       expect($('Free'), findsOneWidget);
       expect($('No subscription'), findsOneWidget);
-      expect($('7 of 14'), findsOneWidget);
+      expect($('7 of 20'), findsOneWidget);
       expect($('2 income · 5 expense'), findsOneWidget);
 
       for (final (p, price, limit) in [
-        (SubscriptionPlan.basic, '\$1.00', '1,800'),
-        (SubscriptionPlan.standard, '\$2.00', '3,600'),
-        (SubscriptionPlan.premium, '\$3.00', '6,000'),
+        (SubscriptionPlan.basic, '\$0.99', '1,500'),
+        (SubscriptionPlan.standard, '\$1.99', '3,000'),
+        (SubscriptionPlan.premium, '\$2.99', '9,000'),
       ]) {
         await $.reveal($.plan(p), scrollIn: find.byType(Scrollable).first);
         expect($.plan(p).$(price), findsOneWidget);
@@ -145,11 +146,12 @@ void main() {
       );
       await $.scrollPlansToTop();
       expect($(RegExp(r'^Renews on ')), findsOneWidget);
-      expect($('7 of 200'), findsOneWidget);
+      expect($('7 of 300'), findsOneWidget);
 
-      // Settings now names the plan.
+      // The profile card now names the plan.
       await $.goBack();
-      await $('Premium · 6,000 transactions a month').waitUntilVisible();
+      await $('Premium plan').waitUntilVisible();
+      expect($('9,000 entries a month'), findsOneWidget);
     },
   );
 
@@ -216,7 +218,7 @@ void main() {
             status: 'canceled',
             autoRenewing: false,
           );
-          await backend.seedUsage(user.uid, expense: 14);
+          await backend.seedUsage(user.uid, expense: 20);
         },
       );
 
@@ -229,26 +231,26 @@ void main() {
 
       await $.openPlans();
       expect($(RegExp(r'^Cancelled · Standard until ')), findsOneWidget);
-      expect($('15 of 120'), findsOneWidget);
+      expect($('21 of 100'), findsOneWidget);
     },
   );
 
-  patrolTest('a plan can be bought yearly, for twelve months less \$1', (
+  patrolTest('a plan can be bought yearly, for over 30% less', (
     $,
   ) async {
     final (backend, _) = await launchSignedIn($);
     await $.openPlans();
 
     await $(RegExp(r'^Yearly · save')).tap();
-    for (final (p, price) in [
-      (SubscriptionPlan.basic, '\$11.00'),
-      (SubscriptionPlan.standard, '\$23.00'),
-      (SubscriptionPlan.premium, '\$35.00'),
+    for (final (p, price, saving) in [
+      (SubscriptionPlan.basic, '\$7.99', '\$3.89'),
+      (SubscriptionPlan.standard, '\$15.99', '\$7.89'),
+      (SubscriptionPlan.premium, '\$23.99', '\$11.89'),
     ]) {
       await $.reveal($.plan(p), scrollIn: find.byType(Scrollable).first);
       expect($.plan(p).$(price), findsOneWidget);
       expect($.plan(p).$(' / year'), findsOneWidget);
-      expect($.plan(p).$('Save \$1.00 a year'), findsOneWidget);
+      expect($.plan(p).$('Save $saving a year'), findsOneWidget);
     }
 
     await $.tapPlanButton(SubscriptionPlan.standard, 'Subscribe');

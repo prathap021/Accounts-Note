@@ -45,17 +45,26 @@ class TransactionsScreen extends ConsumerStatefulWidget {
 class _TransactionsScreenState extends ConsumerState<TransactionsScreen> {
   final _searchController = TextEditingController();
 
+  /// Taken while [ref] is usable: it can't be used once the screen is
+  /// disposing.
+  late final void Function() _clearSearchOnLeave;
+
   @override
   void initState() {
     super.initState();
     // The filter can be set from elsewhere (e.g. tapping Income on the
     // dashboard), so seed the box from whatever is already applied.
     _searchController.text = ref.read(transactionFilterProvider).searchQuery ?? '';
+    _clearSearchOnLeave =
+        ref.read(transactionFilterProvider.notifier).clearSearch;
   }
 
   @override
   void dispose() {
     _searchController.dispose();
+    // Leaving the tab clears the search, so the list is whole next time.
+    // After this frame: providers can't change while the tree is building.
+    Future.microtask(_clearSearchOnLeave);
     super.dispose();
   }
 
@@ -92,7 +101,7 @@ class _TransactionsScreenState extends ConsumerState<TransactionsScreen> {
 
   @override
   Widget build(BuildContext context) {
-    final settings = ref.watch(settingsProvider);
+    final currency = ref.watch(settingsProvider.select((s) => s.currency));
     final txsAsync = ref.watch(transactionsStreamProvider);
     final filter = ref.watch(transactionFilterProvider);
     final hasFilters = !filter.isEmpty;
@@ -170,7 +179,7 @@ class _TransactionsScreenState extends ConsumerState<TransactionsScreen> {
                       const SizedBox(height: AppSpacing.md),
                       _FilterTotalsCard(
                         totals: TransactionTotals.of(filtered),
-                        currency: settings.currency,
+                        currency: currency,
                       ),
                     ],
                   ],
@@ -219,7 +228,7 @@ class _TransactionsScreenState extends ConsumerState<TransactionsScreen> {
                     padding: const EdgeInsets.only(bottom: AppSpacing.xl),
                     child: _DaySection(
                       group: groups[i],
-                      currency: settings.currency,
+                      currency: currency,
                     ),
                   ),
                 ),
@@ -252,6 +261,8 @@ class _TransactionsScreenState extends ConsumerState<TransactionsScreen> {
   void _showFilterSheet() {
     showModalBottomSheet(
       context: context,
+      // Over the whole app, bottom bar included, not just this tab.
+      useRootNavigator: true,
       isScrollControlled: true,
       // Tall enough with the card section and total to reach the top; keep it
       // below the status bar.
@@ -802,7 +813,7 @@ class _FilterSheetState extends ConsumerState<_FilterSheet> {
         left: AppSpacing.xl,
         right: AppSpacing.xl,
         top: AppSpacing.sm,
-        bottom: MediaQuery.of(context).viewInsets.bottom + AppSpacing.xl,
+        bottom: MediaQuery.viewInsetsOf(context).bottom + AppSpacing.xl,
       ),
       child: SingleChildScrollView(
         child: Column(
@@ -960,7 +971,7 @@ class _FilterSheetState extends ConsumerState<_FilterSheet> {
             else
               _FilterTotalsCard(
                 totals: preview,
-                currency: ref.watch(settingsProvider).currency,
+                currency: ref.watch(settingsProvider.select((s) => s.currency)),
               ),
             const SizedBox(height: AppSpacing.xl),
             Row(

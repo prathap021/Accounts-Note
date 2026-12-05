@@ -1,6 +1,6 @@
 # Accounts Note privacy policy
 
-_Last updated: 8 November 2026_
+_Last updated: 5 December 2026_
 
 Accounts Note ("the app") is a personal income and expense tracker,
 published by Prathap A. This policy explains what the app stores, where, why,
@@ -45,12 +45,7 @@ and the choices you have.
 
 ## Files you import or export
 
-- **Backups**: "Back up now" creates a file with your ledger and hands it
-  to you to save or send; where it goes after that is your choice. The file
-  is signed so it cannot be altered, but it is not encrypted, so keep it
-  somewhere private. Importing a backup adds its entries to the account you
-  are signed in to.
-- **CSV import** and **report exports** (PDF, Excel, CSV) work on files you
+- **CSV import** and **report exports** (PDF and Excel) work on files you
   choose. An imported file's rows are sent to the app's server only to be
   added to your ledger; the file itself is not kept.
 
@@ -67,7 +62,7 @@ rented or used for advertising, and the app shows no ads.
 It is processed by these service providers, only to provide the app:
 
 - **Google** (Firebase Authentication, Cloud Firestore, Cloud Functions,
-  Crashlytics, Analytics, Google Play) for sign-in, storage, sync, backups,
+  Crashlytics, Analytics, Google Play) for sign-in, storage, sync, imports,
   crash reports and purchases.
 - **Apple** (Sign in with Apple, App Store) for sign-in and purchases on
   iPhone.

@@ -64,13 +64,15 @@ class FakeSubscriptionStore implements SubscriptionStore {
   @override
   Future<Map<String, StoreProduct>> loadProducts(Set<String> ids) async {
     double usd(String label) => double.parse(label.substring(1));
+    // As a store formats it: "$0.99", "$15.99".
+    String shown(String label) => '\$${usd(label).toStringAsFixed(2)}';
     return {
       for (final p in SubscriptionPlan.paid) ...{
         if (ids.contains(p.productId))
           p.productId!: StoreProduct(
             id: p.productId!,
             title: p.title,
-            price: '${p.priceLabel}.00',
+            price: shown(p.priceLabel),
             rawPrice: usd(p.priceLabel),
             currencyCode: 'USD',
           ),
@@ -78,7 +80,7 @@ class FakeSubscriptionStore implements SubscriptionStore {
           p.yearlyProductId!: StoreProduct(
             id: p.yearlyProductId!,
             title: '${p.title} (yearly)',
-            price: '${p.yearlyPriceLabel}.00',
+            price: shown(p.yearlyPriceLabel),
             rawPrice: usd(p.yearlyPriceLabel),
             currencyCode: 'USD',
           ),

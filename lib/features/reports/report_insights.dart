@@ -131,7 +131,9 @@ class ReportInsights {
   ) {
     final inRange = [
       for (final t in all)
+        // A card bill payment pays for purchases already counted here.
         if (!t.isDeleted &&
+            !t.isCardSettlement &&
             !t.date.isBefore(range.start) &&
             !t.date.isAfter(range.end))
           t,

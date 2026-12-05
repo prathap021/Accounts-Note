@@ -48,26 +48,19 @@ screenshots) live in [store/](store/).
   Activity by one card or all cards. Every filter shows its total, live in the
   filter sheet as you tap
 - **Categories**: default seeded categories + custom icon/color categories
-- **Subscriptions**: free accounts can add 14 transactions a day, income and
-  expense in any mix. Three plans raise that: Basic 60 a day (1,800 a month),
-  Standard 120 (3,600) and Premium 200 (6,000), paid monthly (₹99 / ₹199 /
-  ₹299 in India, $1 / $2 / $3 elsewhere) or yearly for twelve months less
-  ₹99 / $1. Bought through Google Play Billing
+- **Subscriptions**: free accounts can add 20 transactions a day, income and
+  expense in any mix. Three plans raise that: Basic 50 a day (1,500 a month),
+  Standard 100 (3,000) and Premium 300 (9,000), paid monthly (₹49 / ₹99 /
+  ₹199 in India, $0.99 / $1.99 / $2.99 elsewhere) or yearly for about eight
+  months (a saving of over 30%). Bought through Google Play Billing
   or the App Store, verified by Cloud Functions, and enforced by the
   Firestore rules, so a modified app cannot get round the limits
-- **Backup and import**: one tap saves every transaction, category, card
-  and budget to a file; importing it adds them to any account, the same one
-  or another, without using up the day's allowance. Files are signed by the
-  server, so an edited file is refused
-- **Accounts and transfers**: cash, bank, UPI and wallet accounts with
-  opening balances and live balances; pick one when logging an entry; move
-  money between them with transfers, which are neither income nor expense
+- **Accounts, cards and transfers**: cash, bank, UPI and wallet accounts
+  with opening and live balances; credit cards with what is outstanding on
+  each and a Settle button for paying the bill; move money between accounts
+  with transfers, which are neither income nor expense
 - **Receipts**: attach a photo (camera or gallery) to any entry; stored
   compressed in `users/{uid}/receipts/{txId}` and fetched only when opened
-- **Import from CSV**: another app's export, a bank statement or this app's
-  own report. The app previews the file; the `importCsvRows` function writes
-  the entries, up to the plan's monthly total per calendar month, and the
-  same file imported twice adds nothing
 - **App lock**: optional 4-digit PIN and fingerprint/face unlock; locks on
   launch and after 30 s in the background
 - **Reports**: day/week/month/year or any custom period picked on a calendar
@@ -211,14 +204,14 @@ allowance per day for income and expense together:
 
 | Plan | Product id | India | Elsewhere | Transactions a day (a month) |
 |---|---|---:|---:|---:|
-| Basic | `accounts_note_basic_monthly` | ₹99 | $1 | 60 (1,800) |
-| | `accounts_note_basic_yearly` | ₹1,089 | $11 | |
-| Standard | `accounts_note_standard_monthly` | ₹199 | $2 | 120 (3,600) |
-| | `accounts_note_standard_yearly` | ₹2,289 | $23 | |
-| Premium | `accounts_note_premium_monthly` | ₹299 | $3 | 200 (6,000) |
-| | `accounts_note_premium_yearly` | ₹3,489 | $35 | |
+| Basic | `accounts_note_basic_monthly` | ₹49 | $0.99 | 50 (1,500) |
+| | `accounts_note_basic_yearly` | ₹399 | $7.99 | |
+| Standard | `accounts_note_standard_monthly` | ₹99 | $1.99 | 100 (3,000) |
+| | `accounts_note_standard_yearly` | ₹799 | $15.99 | |
+| Premium | `accounts_note_premium_monthly` | ₹199 | $2.99 | 300 (9,000) |
+| | `accounts_note_premium_yearly` | ₹1,499 | $23.99 | |
 
-Yearly is twelve months less ₹99 / $1. Free accounts get 14 a day. The app
+Yearly costs about eight months (over 30% off). Free accounts get 20 a day. The app
 shows the store's own price for the buyer's country, so set the prices
 there: in Play Console the India price and the USD base price that Play
 converts for other countries (likewise per storefront in App Store

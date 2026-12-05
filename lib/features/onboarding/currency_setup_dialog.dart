@@ -65,7 +65,7 @@ class _CurrencySetupDialogState extends ConsumerState<_CurrencySetupDialog> {
 
   @override
   Widget build(BuildContext context) {
-    final current = ref.watch(settingsProvider).currency;
+    final current = ref.watch(settingsProvider.select((s) => s.currency));
     final c = currencyByCode(current);
     final label = '${c?.name ?? current} (${c?.symbol.trim() ?? current})';
     final theme = Theme.of(context);

@@ -85,9 +85,9 @@ void main() {
     await pumpScreen(tester);
 
     for (final (plan, price, limit) in [
-      (SubscriptionPlan.basic, '\$1.00', '1,800'),
-      (SubscriptionPlan.standard, '\$2.00', '3,600'),
-      (SubscriptionPlan.premium, '\$3.00', '6,000'),
+      (SubscriptionPlan.basic, '\$0.99', '1,500'),
+      (SubscriptionPlan.standard, '\$1.99', '3,000'),
+      (SubscriptionPlan.premium, '\$2.99', '9,000'),
     ]) {
       expect(inPlan(plan, find.text(plan.title)), findsOneWidget);
       expect(inPlan(plan, find.text(price)), findsOneWidget);
@@ -116,7 +116,7 @@ void main() {
 
     expect(find.text('Free'), findsOneWidget);
     expect(find.text('No subscription'), findsOneWidget);
-    expect(find.text('10 of 14'), findsOneWidget);
+    expect(find.text('10 of 20'), findsOneWidget);
     expect(find.text('3 income · 7 expense'), findsOneWidget);
   });
 
@@ -142,7 +142,7 @@ void main() {
       inPlan(SubscriptionPlan.basic, find.text('Switch to Basic')),
       findsOneWidget,
     );
-    expect(find.text('0 of 120'), findsOneWidget);
+    expect(find.text('0 of 100'), findsOneWidget);
     expect(find.text("You're on Standard. Thank you!"), findsOneWidget);
     expect(find.text('Manage or cancel'), findsOneWidget);
   });
@@ -154,14 +154,14 @@ void main() {
     await tester.tap(find.textContaining('Yearly · save'));
     await tester.pumpAndSettle();
 
-    for (final (plan, price) in [
-      (SubscriptionPlan.basic, '\$11.00'),
-      (SubscriptionPlan.standard, '\$23.00'),
-      (SubscriptionPlan.premium, '\$35.00'),
+    for (final (plan, price, saving) in [
+      (SubscriptionPlan.basic, '\$7.99', '\$3.89'),
+      (SubscriptionPlan.standard, '\$15.99', '\$7.89'),
+      (SubscriptionPlan.premium, '\$23.99', '\$11.89'),
     ]) {
       expect(inPlan(plan, find.text(price)), findsOneWidget);
       expect(inPlan(plan, find.text(' / year')), findsOneWidget);
-      expect(inPlan(plan, find.text('Save \$1.00 a year')), findsOneWidget);
+      expect(inPlan(plan, find.text('Save $saving a year')), findsOneWidget);
     }
 
     await tester.tap(inPlan(SubscriptionPlan.basic, find.text('Subscribe')));
@@ -206,7 +206,7 @@ void main() {
       findsOneWidget,
     );
     // List prices still shown, so the plans can be compared.
-    expect(inPlan(SubscriptionPlan.basic, find.text('\$1')), findsOneWidget);
+    expect(inPlan(SubscriptionPlan.basic, find.text('\$0.99')), findsOneWidget);
   });
 
   testWidgets('an INR user sees rupee list prices until the store answers', (
@@ -216,12 +216,12 @@ void main() {
     await prefs.setString('app_currency', 'INR');
     await pumpScreen(tester);
 
-    expect(inPlan(SubscriptionPlan.basic, find.text('₹99')), findsOneWidget);
+    expect(inPlan(SubscriptionPlan.basic, find.text('₹49')), findsOneWidget);
     expect(
-      inPlan(SubscriptionPlan.standard, find.text('₹199')),
+      inPlan(SubscriptionPlan.standard, find.text('₹99')),
       findsOneWidget,
     );
-    expect(inPlan(SubscriptionPlan.premium, find.text('₹299')), findsOneWidget);
+    expect(inPlan(SubscriptionPlan.premium, find.text('₹199')), findsOneWidget);
   });
 
   testWidgets('restore reports what it found', (tester) async {
@@ -273,15 +273,15 @@ void main() {
         DailyLimitReached(
           type: TransactionType.expense,
           plan: SubscriptionPlan.free,
-          limit: 14,
+          limit: 20,
         ),
       );
 
       expect(find.text('Daily limit reached'), findsOneWidget);
       expect(
         find.textContaining(
-          "You've added 14 of 14 entries today (income and expense "
-          'together) on the Free plan. Upgrade for up to 200 a day',
+          "You've added 20 of 20 entries today (income and expense "
+          'together) on the Free plan. Upgrade for up to 300 a day',
         ),
         findsOneWidget,
       );
@@ -298,7 +298,7 @@ void main() {
         DailyLimitReached(
           type: TransactionType.income,
           plan: SubscriptionPlan.premium,
-          limit: 200,
+          limit: 300,
         ),
       );
 
