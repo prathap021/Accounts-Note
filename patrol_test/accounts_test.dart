@@ -53,7 +53,11 @@ void main() {
       await $('Moved ${money(2000)} to Cash in hand').waitUntilVisible();
       await $.dismissSnackBars();
 
-      await $('SBI savings → Cash in hand').waitUntilVisible();
+      // Below the accounts: on a short screen it has to be scrolled to.
+      await $.reveal(
+        $('SBI savings → Cash in hand'),
+        scrollIn: find.byType(Scrollable).first,
+      );
       expect($(ListTile).containing('SBI savings').$(money(8000)), findsOne);
       expect(
         $(ListTile).containing('Cash in hand').$(money(2000)),

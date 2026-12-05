@@ -49,8 +49,10 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
   @override
   Widget build(BuildContext context) {
     final actions = ref.read(authActionsProvider.notifier);
-    final actionState = ref.watch(authActionsProvider);
-    final isBusy = _busyAction != null || actionState.isLoading;
+    // Only this screen's own sign-in counts as busy. A sign-out still
+    // finishing (the "Forgot PIN?" flow lands here mid-way through one) must
+    // not leave the buttons disabled.
+    final isBusy = _busyAction != null;
 
     ref.listen(authActionsProvider, (prev, next) {
       if (next is AsyncError) {

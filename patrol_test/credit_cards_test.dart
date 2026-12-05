@@ -6,14 +6,15 @@ import 'package:patrol/patrol.dart';
 import 'support/steps.dart';
 import 'support/test_app.dart';
 
-/// Credit cards live on the Accounts & cards screen, below the accounts.
+/// Credit cards live on the Accounts & cards screen, below the accounts,
+/// under the section heading (drawn in capitals).
 Future<void> _openCards(PatrolIntegrationTester $) async {
   await $.openSettings();
   final tile = $('Accounts');
   await $.reveal(tile, scrollIn: find.byType(Scrollable).first);
   await tile.tap();
   await $(AppBar).$('Accounts & cards').waitUntilVisible();
-  await $.reveal($('Credit cards'), scrollIn: find.byType(Scrollable).first);
+  await $.reveal($('CREDIT CARDS'), scrollIn: find.byType(Scrollable).first);
 }
 
 /// A field on the card form, by the label the user reads.
@@ -42,6 +43,10 @@ void main() {
     await _openCards($);
     await $('No credit cards yet').waitUntilVisible();
 
+    await $.reveal(
+      $(FilledButton).$('Add card'),
+      scrollIn: find.byType(Scrollable).first,
+    );
     await $(FilledButton).$('Add card').tap();
     await $('New credit card').waitUntilExists();
 
@@ -61,6 +66,10 @@ void main() {
   ) async {
     final (backend, user) = await launchSignedIn($);
     await _openCards($);
+    await $.reveal(
+      $(FilledButton).$('Add card'),
+      scrollIn: find.byType(Scrollable).first,
+    );
     await $(FilledButton).$('Add card').tap();
     await _addCard($, name: 'Travel Card', last4: '1234');
     await $('Travel Card').waitUntilVisible();
@@ -101,6 +110,10 @@ void main() {
   ) async {
     await launchSignedIn($);
     await _openCards($);
+    await $.reveal(
+      $(FilledButton).$('Add card'),
+      scrollIn: find.byType(Scrollable).first,
+    );
     await $(FilledButton).$('Add card').tap();
     await _addCard($, name: 'Old Name');
     await $('Old Name').waitUntilVisible();
