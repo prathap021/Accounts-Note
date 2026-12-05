@@ -90,6 +90,7 @@ if [[ "$(uname)" == Darwin ]]; then
 fi
 
 step "Keeping secrets out of git"
+before_git_checks=$missing
 git config core.hooksPath scripts/hooks
 ok "pre-commit hook on: commits adding keys, .env files or passwords are refused"
 for f in android/key.properties android/fastlane/.env ios/fastlane/.env \
@@ -101,7 +102,9 @@ for f in android/key.properties android/fastlane/.env ios/fastlane/.env \
     todo "$f is not git-ignored"
   fi
 done
-(( missing == 0 )) && ok "every local secret is git-ignored and untracked"
+if (( missing == before_git_checks )); then
+  ok "every local secret is git-ignored and untracked"
+fi
 
 step "Result"
 if (( missing == 0 )); then
