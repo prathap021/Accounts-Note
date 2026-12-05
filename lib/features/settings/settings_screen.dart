@@ -5,32 +5,46 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:image_picker/image_picker.dart';
+import 'package:intl/intl.dart';
 import 'package:url_launcher/url_launcher.dart';
 
 
 import '../../core/constants/app_constants.dart';
+import '../../core/constants/currencies.dart';
+import '../../core/services/app_review_service.dart';
 import '../../core/theme/app_theme.dart';
 import '../../core/theme/responsive.dart';
 import '../../core/utils/greeting.dart';
 import '../../widgets/user_avatar.dart';
+import '../lock/pin_setup_sheet.dart';
+import '../subscription/subscription_screen.dart' show planLook;
+import 'clear_data_flow.dart';
 import '../../core/utils/currency_formatter.dart';
 import '../../core/utils/snackbar_helper.dart';
-import '../../core/utils/backup_service.dart';
-import 'delete_account_progress.dart';
 import '../../core/utils/user_facing_error.dart';
+import '../../providers/account_provider.dart';
+import '../../providers/app_lock_provider.dart';
 import '../../providers/auth_provider.dart';
+import '../../providers/automation_provider.dart';
+import '../../providers/credit_card_provider.dart';
 import '../../providers/settings_provider.dart';
-import '../../providers/contribution_provider.dart';
+import '../../models/subscription_plan.dart';
+import '../../providers/profile_provider.dart';
+import '../../providers/subscription_provider.dart';
 import '../../widgets/app_logo.dart';
 import 'package:package_info_plus/package_info_plus.dart';
 
 /// Currencies the app can display, with the symbol shown in the picker.
-const _currencies = <String, String>{
-  'INR': 'Indian Rupee',
-  'USD': 'US Dollar',
-  'EUR': 'Euro',
-  'GBP': 'British Pound',
-};
+
+String _ordinal(int n) {
+  if (n >= 11 && n <= 13) return '${n}th';
+  return switch (n % 10) {
+    1 => '${n}st',
+    2 => '${n}nd',
+    3 => '${n}rd',
+    _ => '${n}th',
+  };
+}
 
 String _themeLabel(ThemeMode mode) => switch (mode) {
       ThemeMode.system => 'Follows system',
@@ -145,35 +159,70 @@ class SettingsScreen extends ConsumerWidget {
   ) async {
     final picked = await showModalBottomSheet<String>(
       context: context,
-      builder: (ctx) => SafeArea(
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Padding(
-              padding: const EdgeInsets.fromLTRB(
-                AppSpacing.xl,
-                0,
-                AppSpacing.xl,
-                AppSpacing.md,
-              ),
-              child: Text('Currency', style: Theme.of(ctx).textTheme.titleLarge),
-            ),
-            for (final entry in _currencies.entries)
-              _ChoiceTile(
-                leadingText: CurrencyFormatter.symbolFor(entry.key),
-                title: entry.value,
-                subtitle: entry.key,
-                selected: entry.key == current,
-                onTap: () => Navigator.pop(ctx, entry.key),
-              ),
-            const SizedBox(height: AppSpacing.md),
-          ],
-        ),
+      // Every Play currency: the sheet grows to most of the screen and
+      // scrolls, with a search box on top.
+      isScrollControlled: true,
+      builder: (ctx) => _CurrencyPickerSheet(
+        current: current,
+        local: currencyForCountry(ref.read(deviceCountryProvider)),
       ),
     );
     if (picked != null) {
       ref.read(settingsProvider.notifier).setCurrency(picked);
+    }
+  }
+
+  Future<void> _pickMonthStart(
+    BuildContext context,
+    WidgetRef ref,
+    int current,
+  ) async {
+    final picked = await showModalBottomSheet<int>(
+      context: context,
+      isScrollControlled: true,
+      builder: (ctx) => SafeArea(
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(
+            AppSpacing.xl,
+            0,
+            AppSpacing.xl,
+            AppSpacing.xl,
+          ),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(
+                'Month starts on',
+                style: Theme.of(ctx).textTheme.titleLarge,
+              ),
+              const SizedBox(height: AppSpacing.xs),
+              Text(
+                'Budgets, the dashboard and the Reports month run from this '
+                'day to the day before it next month. Pick your pay day to '
+                'follow your salary cycle.',
+                style: Theme.of(ctx).textTheme.bodySmall,
+              ),
+              const SizedBox(height: AppSpacing.lg),
+              Wrap(
+                spacing: AppSpacing.sm,
+                runSpacing: AppSpacing.sm,
+                children: [
+                  for (var d = 1; d <= 28; d++)
+                    ChoiceChip(
+                      label: Text('$d'),
+                      selected: d == current,
+                      onSelected: (_) => Navigator.pop(ctx, d),
+                    ),
+                ],
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+    if (picked != null) {
+      await ref.read(settingsProvider.notifier).setMonthStartDay(picked);
     }
   }
 
@@ -224,8 +273,10 @@ class SettingsScreen extends ConsumerWidget {
     final profile = ref.watch(userProfileProvider).asData?.value;
     final actionState = ref.watch(authActionsProvider);
     final actions = ref.read(authActionsProvider.notifier);
-    final isContributor = profile?.isContributor ?? false;
+    final plan = ref.watch(currentPlanProvider);
     final settings = ref.watch(settingsProvider);
+    final cardCount = ref.watch(creditCardLookupProvider).length;
+    final accountCount = ref.watch(accountLookupProvider).length;
     // Resolved the same way as the dashboard greeting so one name is shown
     // for the user everywhere in the app.
     final name = resolveDisplayName(
@@ -264,10 +315,11 @@ class SettingsScreen extends ConsumerWidget {
             name: name,
             email: user?.email,
             photoUrl: photoUrl,
-            isContributor: isContributor,
+            plan: plan,
             saving: saving,
             onEditName: saving ? null : () => _editName(context, ref, name),
             onChangePhoto: saving ? null : () => _changePhoto(context, ref),
+            onOpenPlan: () => context.push('/subscription'),
           ),
           const SizedBox(height: AppSpacing.xxl),
           const SectionLabel('Preferences'),
@@ -279,12 +331,37 @@ class SettingsScreen extends ConsumerWidget {
                 subtitle: 'Income and expense categories',
                 onTap: () => context.push('/categories'),
               ),
+              // Credit cards are managed inside Accounts, with their
+              // outstanding and bill payments.
+              _SettingsTile(
+                icon: Icons.account_balance_outlined,
+                title: 'Accounts',
+                subtitle: accountCount == 0 && cardCount == 0
+                    ? 'Cash, bank, UPI, wallets and credit cards'
+                    : [
+                        if (accountCount > 0)
+                          accountCount == 1
+                              ? '1 account'
+                              : '$accountCount accounts',
+                        if (cardCount > 0)
+                          cardCount == 1 ? '1 card' : '$cardCount cards',
+                      ].join(' · '),
+                onTap: () => context.push('/accounts'),
+              ),
               _SettingsTile(
                 icon: Icons.payments_outlined,
                 title: 'Currency',
                 subtitle:
-                    '${_currencies[settings.currency] ?? settings.currency} · ${CurrencyFormatter.symbolFor(settings.currency)}',
+                    '${currencyByCode(settings.currency)?.name ?? settings.currency} · ${CurrencyFormatter.symbolFor(settings.currency).trim()}',
                 onTap: () => _pickCurrency(context, ref, settings.currency),
+              ),
+              _SettingsTile(
+                icon: Icons.event_repeat_rounded,
+                title: 'Month starts on',
+                subtitle: settings.monthStartDay == 1
+                    ? 'The 1st (calendar month)'
+                    : 'The ${_ordinal(settings.monthStartDay)}, e.g. your pay day',
+                onTap: () => _pickMonthStart(context, ref, settings.monthStartDay),
               ),
               _SettingsTile(
                 icon: _themeIcon(settings.themeMode),
@@ -295,52 +372,80 @@ class SettingsScreen extends ConsumerWidget {
             ],
           ),
           const SizedBox(height: AppSpacing.xl),
-          const SectionLabel('About & support'),
+          const SectionLabel('Reminders & recurring'),
           _SettingsGroup(
             children: [
               _SettingsTile(
-                icon: Icons.favorite_rounded,
-                title: 'Support Accounts Note',
-                subtitle: isContributor
-                    ? 'Thank you for your support'
-                    : 'Donations & sponsorships',
-                onTap: () => context.push('/contribute'),
+                icon: Icons.repeat_rounded,
+                title: 'Recurring transactions',
+                subtitle: 'Salary, rent, EMIs and subscriptions',
+                onTap: () => context.push('/recurring'),
+              ),
+              const _NotificationToggles(),
+            ],
+          ),
+          const SizedBox(height: AppSpacing.xl),
+          const SectionLabel('About'),
+          _SettingsGroup(
+            children: [
+              if (Platform.isAndroid || AppLinks.appStoreId != null)
+                _SettingsTile(
+                  icon: Icons.star_rate_rounded,
+                  title: 'Rate Accounts Note',
+                  subtitle: Platform.isIOS
+                      ? 'Leave a review on the App Store'
+                      : 'Leave a review on Google Play',
+                  onTap: () =>
+                      ref.read(appReviewServiceProvider).openStorePage(),
+                ),
+              _SettingsTile(
+                icon: Icons.mail_outline_rounded,
+                title: 'Send feedback',
+                subtitle: 'Report a problem or suggest an idea',
+                onTap: () => _openUrl(
+                  context,
+                  'mailto:${AppLinks.supportEmail}'
+                  '?subject=${Uri.encodeComponent('Accounts Note feedback')}',
+                ),
               ),
               _SettingsTile(
-                icon: Icons.code_rounded,
-                title: 'Source code',
-                subtitle: 'github.com/prathap021/Accounts-Note',
-                onTap: () => _openUrl(context, AppLinks.githubRepo),
+                icon: Icons.privacy_tip_outlined,
+                title: 'Privacy policy',
+                subtitle: 'What the app stores, and where',
+                onTap: () => _openUrl(context, AppLinks.privacyPolicy),
               ),
               _SettingsTile(
-                icon: Icons.bug_report_outlined,
-                title: 'Report an issue',
-                subtitle: 'Bugs, ideas, and feedback',
-                onTap: () => _openUrl(context, '${AppLinks.githubRepo}/issues'),
-              ),
-              const _SettingsTile(
-                icon: Icons.balance_outlined,
-                title: 'License',
-                subtitle: '${AppLinks.license} · Free to use, fork, and share',
+                icon: Icons.description_outlined,
+                title: 'Terms of use',
+                subtitle: 'Plans, billing and using the app',
+                onTap: () => _openUrl(context, AppLinks.termsOfUse),
               ),
             ],
           ),
+          const SizedBox(height: AppSpacing.xl),
+          const SectionLabel('Security'),
+          const _SettingsGroup(children: [_SecurityToggles()]),
           const SizedBox(height: AppSpacing.xl),
           const SectionLabel('Account'),
           _SettingsGroup(
             children: [
               _SettingsTile(
+                icon: Icons.delete_sweep_outlined,
+                title: 'Clear all data',
+                subtitle: 'Start over: removes every transaction, card and budget',
+                onTap: () => runClearAllData(context, ref),
+              ),
+              _SettingsTile(
+                icon: Icons.person_remove_outlined,
+                title: 'Delete account',
+                subtitle: 'Close your account and erase its data',
+                onTap: () => _openUrl(context, AppLinks.deleteAccount),
+              ),
+              _SettingsTile(
                 icon: Icons.logout_rounded,
                 title: 'Log out',
                 subtitle: 'Sign out on this device',
                 onTap: () => _confirmSignOut(context, actions),
-              ),
-              _SettingsTile(
-                icon: Icons.delete_forever_rounded,
-                title: 'Delete account',
-                subtitle: 'Removes all financial data',
-                destructive: true,
-                onTap: () => _confirmDelete(context, actions),
               ),
             ],
           ),
@@ -376,106 +481,27 @@ class SettingsScreen extends ConsumerWidget {
     );
     if (confirmed == true) await actions.signOut();
   }
-
-  Future<void> _confirmDelete(
-    BuildContext context,
-    AuthActionsNotifier actions,
-  ) async {
-    final action = await showDialog<String>(
-      context: context,
-      builder: (ctx) => const _DeleteAccountDialog(),
-    );
-    if (action != 'backup_delete' && action != 'delete') return;
-    if (!context.mounted) return;
-
-    final wantsBackup = action == 'backup_delete';
-    final stage = ValueNotifier<DeleteStage>(
-      wantsBackup ? DeleteStage.backup : DeleteStage.data,
-    );
-    final router = GoRouter.of(context);
-    final messenger = ScaffoldMessenger.of(context);
-
-    // Progress is shown in its own dialog rather than a toast, because this
-    // runs for several seconds and cannot be cancelled once started.
-    showDialog<void>(
-      context: context,
-      barrierDismissible: false,
-      builder: (_) => DeleteAccountProgress(
-        stage: stage,
-        includesBackup: wantsBackup,
-      ),
-    );
-
-    void closeProgress() {
-      if (router.canPop()) router.pop();
-    }
-
-    if (wantsBackup) {
-      try {
-        await BackupService.backupTransactionsToExcel();
-      } catch (_) {
-        // A failed backup must not block the delete the user asked for; they
-        // are told about it after the account is closed.
-      }
-      stage.value = DeleteStage.data;
-    }
-
-    // The repository removes cloud data first, then the account itself.
-    stage.value = DeleteStage.data;
-    final result = await actions.deleteAccount();
-
-    await result.when(
-      success: (_) async {
-        stage.value = DeleteStage.done;
-        // Let the finished state register before the dialog disappears.
-        await Future<void>.delayed(const Duration(milliseconds: 900));
-        closeProgress();
-        // The auth stream also redirects here, but say it explicitly so the
-        // user never lands on a screen belonging to an account that is gone.
-        router.go('/login');
-        messenger.showSnackBar(
-          const SnackBar(
-            behavior: SnackBarBehavior.floating,
-            content: Text('Your account and data have been deleted'),
-          ),
-        );
-      },
-      failure: (f) async {
-        closeProgress();
-        messenger.showSnackBar(
-          SnackBar(
-            behavior: SnackBarBehavior.floating,
-            backgroundColor: AppColors.expense,
-            content: Text(
-              f.userMessage,
-              style: const TextStyle(color: Colors.white),
-            ),
-          ),
-        );
-      },
-    );
-
-    stage.dispose();
-  }
 }
 
 class _ProfileCard extends StatelessWidget {
   final String name;
   final String? email;
   final String? photoUrl;
-  final bool isContributor;
+  final SubscriptionPlan plan;
   final bool saving;
   final VoidCallback? onEditName;
   final VoidCallback? onChangePhoto;
+  final VoidCallback onOpenPlan;
 
   const _ProfileCard({
     required this.name,
     required this.email,
     required this.photoUrl,
-    required this.isContributor,
+    required this.plan,
     required this.saving,
     required this.onEditName,
     required this.onChangePhoto,
+    required this.onOpenPlan,
   });
 
   @override
@@ -484,145 +510,221 @@ class _ProfileCard extends StatelessWidget {
     final scheme = theme.colorScheme;
 
     // A light surface like every other card on the screen. Colour is spent on
-    // the avatar ring and the contributor badge, not a full slab, so the
+    // the avatar ring and the plan badge, not a full slab, so the
     // user's name and address stay the loudest thing here.
     return AppCard(
       padding: const EdgeInsets.all(AppSpacing.xl),
-      child: Row(
-        crossAxisAlignment: CrossAxisAlignment.center,
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          Stack(
+          Row(
+            crossAxisAlignment: CrossAxisAlignment.center,
             children: [
-              Container(
-                padding: EdgeInsets.all(3.rr),
-                decoration: BoxDecoration(
-                  shape: BoxShape.circle,
-                  // Thin brand ring instead of a coloured background.
-                  border: Border.all(
-                    color: scheme.primary.withValues(alpha: 0.35),
-                    width: 2,
-                  ),
-                ),
-                child: Material(
-                  color: Colors.transparent,
-                  child: InkWell(
-                    onTap: onChangePhoto,
-                    customBorder: const CircleBorder(),
-                    child: UserAvatar(
-                      radius: 30.rr,
-                      photoUrl: photoUrl,
-                      name: name,
-                      email: email,
-                      backgroundColor: scheme.primary.withValues(alpha: 0.12),
-                      textStyle: theme.textTheme.headlineSmall?.copyWith(
-                        color: scheme.primary,
-                        fontWeight: FontWeight.w800,
-                      ),
-                    ),
-                  ),
-                ),
-              ),
-              Positioned(
-                right: 0,
-                bottom: 0,
-                child: Material(
-                  color: scheme.primary,
-                  shape: CircleBorder(
-                    side: BorderSide(color: scheme.surfaceContainer, width: 2),
-                  ),
-                  clipBehavior: Clip.antiAlias,
-                  child: InkWell(
-                    onTap: onChangePhoto,
-                    child: Padding(
-                      padding: EdgeInsets.all(5.rr),
-                      child: Icon(
-                        Icons.camera_alt_rounded,
-                        size: 13.rr,
-                        color: scheme.onPrimary,
-                      ),
-                    ),
-                  ),
-                ),
-              ),
-            ],
-          ),
-          const SizedBox(width: AppSpacing.lg),
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(
-                  name,
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: theme.textTheme.titleMedium,
-                ),
-                if (email != null) ...[
-                  const SizedBox(height: 2),
-                  Text(
-                    email!,
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: theme.textTheme.bodySmall?.copyWith(
-                      color: scheme.onSurfaceVariant,
-                    ),
-                  ),
-                ],
-                if (isContributor) ...[
-                  const SizedBox(height: AppSpacing.sm),
+              Stack(
+                children: [
                   Container(
-                    padding: const EdgeInsets.symmetric(
-                      horizontal: AppSpacing.md,
-                      vertical: 4,
-                    ),
+                    padding: EdgeInsets.all(3.rr),
                     decoration: BoxDecoration(
-                      color: AppColors.income.withValues(alpha: 0.12),
-                      borderRadius: BorderRadius.circular(AppRadii.pill),
+                      shape: BoxShape.circle,
+                      // Thin brand ring instead of a coloured background.
+                      border: Border.all(
+                        color: scheme.primary.withValues(alpha: 0.35),
+                        width: 2,
+                      ),
                     ),
-                    child: Row(
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        Icon(Icons.favorite_rounded,
-                            size: 11.rr, color: AppColors.income),
-                        const SizedBox(width: 5),
-                        Text(
-                          'Contributor',
-                          style: theme.textTheme.labelSmall?.copyWith(
-                            color: AppColors.income,
-                            fontWeight: FontWeight.w700,
+                    child: Material(
+                      color: Colors.transparent,
+                      child: InkWell(
+                        onTap: onChangePhoto,
+                        customBorder: const CircleBorder(),
+                        child: UserAvatar(
+                          radius: 30.rr,
+                          photoUrl: photoUrl,
+                          name: name,
+                          email: email,
+                          backgroundColor: scheme.primary.withValues(alpha: 0.12),
+                          textStyle: theme.textTheme.headlineSmall?.copyWith(
+                            color: scheme.primary,
+                            fontWeight: FontWeight.w800,
                           ),
                         ),
-                      ],
+                      ),
+                    ),
+                  ),
+                  Positioned(
+                    right: 0,
+                    bottom: 0,
+                    child: Material(
+                      color: scheme.primary,
+                      shape: CircleBorder(
+                        side: BorderSide(color: scheme.surfaceContainer, width: 2),
+                      ),
+                      clipBehavior: Clip.antiAlias,
+                      child: InkWell(
+                        onTap: onChangePhoto,
+                        child: Padding(
+                          padding: EdgeInsets.all(5.rr),
+                          child: Icon(
+                            Icons.camera_alt_rounded,
+                            size: 13.rr,
+                            color: scheme.onPrimary,
+                          ),
+                        ),
+                      ),
                     ),
                   ),
                 ],
-                const SizedBox(height: AppSpacing.sm),
-                TextButton.icon(
-                  onPressed: onEditName,
-                  style: TextButton.styleFrom(
-                    padding: EdgeInsets.zero,
-                    visualDensity: VisualDensity.compact,
-                    tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+              ),
+              const SizedBox(width: AppSpacing.lg),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      name,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: theme.textTheme.titleMedium,
+                    ),
+                    if (email != null) ...[
+                      const SizedBox(height: 2),
+                      Text(
+                        email!,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: theme.textTheme.bodySmall?.copyWith(
+                          color: scheme.onSurfaceVariant,
+                        ),
+                      ),
+                    ],
+                    const SizedBox(height: AppSpacing.sm),
+                    TextButton.icon(
+                      onPressed: onEditName,
+                      style: TextButton.styleFrom(
+                        padding: EdgeInsets.zero,
+                        visualDensity: VisualDensity.compact,
+                        tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                      ),
+                      icon: Icon(Icons.edit_outlined, size: 15.rr),
+                      label: const Text('Edit name'),
+                    ),
+                  ],
+                ),
+              ),
+              if (saving)
+                Padding(
+                  padding: const EdgeInsets.only(left: AppSpacing.sm),
+                  child: SizedBox(
+                    width: 20.rr,
+                    height: 20.rr,
+                    child: CircularProgressIndicator(
+                      strokeWidth: 2,
+                      color: scheme.primary,
+                    ),
                   ),
-                  icon: Icon(Icons.edit_outlined, size: 15.rr),
-                  label: const Text('Edit name'),
+                ),
+            ],
+          ),
+          const SizedBox(height: AppSpacing.lg),
+          _PlanStrip(plan: plan, onTap: onOpenPlan),
+        ],
+      ),
+    );
+  }
+}
+
+/// The user's plan on the profile card, as a small gradient card: the plan,
+/// what it allows, and the way to upgrade or manage it. Teal on the Free
+/// plan; a paid plan's own colours once subscribed.
+class _PlanStrip extends StatelessWidget {
+  const _PlanStrip({required this.plan, required this.onTap});
+
+  final SubscriptionPlan plan;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final look = planLook(plan);
+    final limit = NumberFormat.decimalPattern().format(plan.monthlyLimit);
+    final radius = BorderRadius.circular(AppRadii.card);
+    final soft = Colors.white.withValues(alpha: 0.8);
+
+    return Material(
+      color: Colors.transparent,
+      child: Ink(
+        decoration: BoxDecoration(
+          gradient: LinearGradient(
+            begin: Alignment.topLeft,
+            end: Alignment.bottomRight,
+            colors: look.gradient,
+          ),
+          borderRadius: radius,
+        ),
+        child: InkWell(
+          key: const Key('profile-plan'),
+          onTap: onTap,
+          borderRadius: radius,
+          child: Padding(
+            padding: const EdgeInsets.fromLTRB(
+              AppSpacing.md,
+              AppSpacing.md,
+              AppSpacing.sm,
+              AppSpacing.md,
+            ),
+            child: Row(
+              children: [
+                Container(
+                  width: 40.rr,
+                  height: 40.rr,
+                  decoration: BoxDecoration(
+                    color: Colors.white.withValues(alpha: 0.18),
+                    borderRadius: BorderRadius.circular(12),
+                  ),
+                  child: Icon(look.icon, color: Colors.white, size: 22.rr),
+                ),
+                const SizedBox(width: AppSpacing.md),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        '${plan.title} plan',
+                        style: theme.textTheme.titleSmall?.copyWith(
+                          color: Colors.white,
+                          fontWeight: FontWeight.w800,
+                        ),
+                      ),
+                      const SizedBox(height: 2),
+                      Text(
+                        '$limit entries a month',
+                        style: theme.textTheme.bodySmall?.copyWith(color: soft),
+                      ),
+                    ],
+                  ),
+                ),
+                const SizedBox(width: AppSpacing.sm),
+                Container(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 14,
+                    vertical: 8,
+                  ),
+                  decoration: BoxDecoration(
+                    color: Colors.white,
+                    borderRadius: BorderRadius.circular(AppRadii.pill),
+                  ),
+                  child: Text(
+                    plan.isPaid ? 'Manage' : 'Upgrade',
+                    style: theme.textTheme.labelLarge?.copyWith(
+                      color: look.gradient.last,
+                      fontWeight: FontWeight.w800,
+                    ),
+                  ),
                 ),
               ],
             ),
           ),
-          if (saving)
-            Padding(
-              padding: const EdgeInsets.only(left: AppSpacing.sm),
-              child: SizedBox(
-                width: 20.rr,
-                height: 20.rr,
-                child: CircularProgressIndicator(
-                  strokeWidth: 2,
-                  color: scheme.primary,
-                ),
-              ),
-            ),
-        ],
+        ),
       ),
     );
   }
@@ -805,21 +907,21 @@ class _SettingsTile extends StatelessWidget {
   final String title;
   final String? subtitle;
   final VoidCallback? onTap;
-  final bool destructive;
 
   const _SettingsTile({
     required this.icon,
     required this.title,
     this.subtitle,
     this.onTap,
-    this.destructive = false,
   });
 
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final scheme = theme.colorScheme;
-    final accent = destructive ? scheme.error : scheme.primary;
+    // Each row keeps its own colour, so a setting is found by colour as
+    // well as by name.
+    final accent = AppColors.tileColorFor(title);
 
     return ListTile(
       onTap: onTap,
@@ -828,19 +930,11 @@ class _SettingsTile extends StatelessWidget {
         horizontal: AppSpacing.lg,
         vertical: AppSpacing.xs,
       ),
-      leading: Container(
-        width: 38,
-        height: 38,
-        decoration: BoxDecoration(
-          color: accent.withValues(alpha: 0.1),
-          borderRadius: BorderRadius.circular(12),
-        ),
-        child: Icon(icon, size: 19, color: accent),
-      ),
+      leading: IconTile(icon: icon, color: accent, size: 40),
       title: Text(
         title,
         style: theme.textTheme.bodyLarge?.copyWith(
-          color: destructive ? scheme.error : scheme.onSurface,
+          color: scheme.onSurface,
           fontWeight: FontWeight.w600,
         ),
       ),
@@ -866,82 +960,296 @@ class _SettingsTile extends StatelessWidget {
   }
 }
 
-class _DeleteAccountDialog extends StatefulWidget {
-  const _DeleteAccountDialog();
+/// Every currency Google Play sells in. The phone's own currency and the
+/// most used ones come first; the rest follow by name, with search.
+class _CurrencyPickerSheet extends StatefulWidget {
+  const _CurrencyPickerSheet({required this.current, required this.local});
+
+  final String current;
+
+  /// The currency of the phone's country.
+  final String local;
 
   @override
-  State<_DeleteAccountDialog> createState() => _DeleteAccountDialogState();
+  State<_CurrencyPickerSheet> createState() => _CurrencyPickerSheetState();
 }
 
-class _DeleteAccountDialogState extends State<_DeleteAccountDialog> {
-  int _secondsLeft = 10;
-  Timer? _timer;
+class _CurrencyPickerSheetState extends State<_CurrencyPickerSheet> {
+  var _query = '';
 
-  @override
-  void initState() {
-    super.initState();
-    _timer = Timer.periodic(const Duration(seconds: 1), (timer) {
-      if (_secondsLeft > 0) {
-        setState(() => _secondsLeft--);
-      } else {
-        _timer?.cancel();
-      }
-    });
+  List<AppCurrency> get _suggested {
+    final codes = <String>{widget.current, widget.local, ...kPopularCurrencyCodes};
+    return [for (final code in codes) ?currencyByCode(code)];
   }
 
-  @override
-  void dispose() {
-    _timer?.cancel();
-    super.dispose();
+  List<AppCurrency> get _others {
+    final suggested = _suggested.map((c) => c.code).toSet();
+    return kCurrencies.where((c) => !suggested.contains(c.code)).toList()
+      ..sort((a, b) => a.name.compareTo(b.name));
   }
+
+  bool _matches(AppCurrency c) {
+    final q = _query.trim().toLowerCase();
+    return q.isEmpty ||
+        c.name.toLowerCase().contains(q) ||
+        c.code.toLowerCase().contains(q);
+  }
+
+  Widget _tile(AppCurrency c) => _ChoiceTile(
+        leadingText: c.symbol.trim(),
+        title: c.name,
+        subtitle: c.code,
+        selected: c.code == widget.current,
+        onTap: () => Navigator.pop(context, c.code),
+      );
 
   @override
   Widget build(BuildContext context) {
-    final scheme = Theme.of(context).colorScheme;
+    final theme = Theme.of(context);
+    final searching = _query.trim().isNotEmpty;
+    final results = searching
+        ? (kCurrencies.where(_matches).toList()
+          ..sort((a, b) => a.name.compareTo(b.name)))
+        : const <AppCurrency>[];
 
-    return AlertDialog(
-      icon: Container(
-        padding: const EdgeInsets.all(AppSpacing.md),
-        decoration: BoxDecoration(
-          color: scheme.error.withValues(alpha: 0.1),
-          shape: BoxShape.circle,
+    Widget label(String text) => Padding(
+          padding: const EdgeInsets.fromLTRB(
+            AppSpacing.xl,
+            AppSpacing.md,
+            AppSpacing.xl,
+            AppSpacing.xs,
+          ),
+          child: Text(
+            text,
+            style: theme.textTheme.labelMedium?.copyWith(
+              color: theme.colorScheme.onSurfaceVariant,
+            ),
+          ),
+        );
+
+    return SafeArea(
+      child: Padding(
+        padding: EdgeInsets.only(
+          bottom: MediaQuery.viewInsetsOf(context).bottom,
         ),
-        child: Icon(Icons.warning_amber_rounded, color: scheme.error, size: 26),
-      ),
-      title: const Text('Delete your account?'),
-      content: const Text(
-        'This permanently deletes your profile, transactions, budgets, and categories. This cannot be undone.\n\nYou will be asked to confirm with Google (or Apple) before deletion.\n\nYou can download a backup of your transactions in Excel format before deleting.',
-      ),
-      actions: [
-        Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            FilledButton.icon(
-              icon: const Icon(Icons.download_rounded, size: 18),
-              onPressed: _secondsLeft > 0
-                  ? null
-                  : () => Navigator.pop(context, 'backup_delete'),
-              label: Text(
-                _secondsLeft > 0
-                    ? 'Backup & Delete ($_secondsLeft)'
-                    : 'Backup & Delete',
+        child: SizedBox(
+          height: MediaQuery.sizeOf(context).height * 0.8,
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Padding(
+                padding: const EdgeInsets.fromLTRB(
+                  AppSpacing.xl,
+                  0,
+                  AppSpacing.xl,
+                  AppSpacing.md,
+                ),
+                child: Text('Currency', style: theme.textTheme.titleLarge),
               ),
-            ),
-            const SizedBox(height: AppSpacing.sm),
-            TextButton(
-              style: TextButton.styleFrom(foregroundColor: scheme.error),
-              onPressed:
-                  _secondsLeft > 0 ? null : () => Navigator.pop(context, 'delete'),
-              child: const Text('Delete without backup'),
-            ),
-            TextButton(
-              onPressed: () => Navigator.pop(context, null),
-              child: const Text('Cancel'),
-            ),
-          ],
+              Padding(
+                padding: const EdgeInsets.symmetric(horizontal: AppSpacing.lg),
+                child: TextField(
+                  decoration: const InputDecoration(
+                    prefixIcon: Icon(Icons.search_rounded),
+                    hintText: 'Search currencies',
+                  ),
+                  onChanged: (v) => setState(() => _query = v),
+                ),
+              ),
+              Expanded(
+                child: ListView(
+                  children: [
+                    if (searching) ...[
+                      for (final c in results) _tile(c),
+                      if (results.isEmpty)
+                        Padding(
+                          padding: const EdgeInsets.all(AppSpacing.xl),
+                          child: Text(
+                            'No currency matches "${_query.trim()}".',
+                            style: theme.textTheme.bodyMedium,
+                          ),
+                        ),
+                    ] else ...[
+                      label('Suggested'),
+                      for (final c in _suggested) _tile(c),
+                      label('All currencies'),
+                      for (final c in _others) _tile(c),
+                    ],
+                    const SizedBox(height: AppSpacing.md),
+                  ],
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// Daily reminder (with its time), budget alerts and bill reminders.
+class _NotificationToggles extends ConsumerWidget {
+  const _NotificationToggles();
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final s = ref.watch(notificationSettingsProvider);
+    final n = ref.read(notificationSettingsProvider.notifier);
+    final time = s.reminderTime.format(context);
+
+    Future<void> pickTime() async {
+      final picked = await showTimePicker(
+        context: context,
+        initialTime: s.reminderTime,
+        helpText: 'Remind me at',
+      );
+      if (picked != null) await n.setDailyReminder(true, at: picked);
+    }
+
+    return Column(
+      children: [
+        SwitchListTile(
+          key: const Key('daily-reminder'),
+          secondary: IconTile(
+            icon: Icons.notifications_active_outlined,
+            color: AppColors.tileColorFor('Daily reminder'),
+          ),
+          title: const Text('Daily reminder'),
+          subtitle: Text(
+            s.dailyReminder
+                ? 'Every day at $time. Tap to change the time.'
+                : 'A nudge to add the day\'s expenses',
+          ),
+          value: s.dailyReminder,
+          onChanged: (on) async {
+            final ok = await n.setDailyReminder(on);
+            if (on && !ok && context.mounted) {
+              SnackbarHelper.showError(
+                context,
+                'Notifications are turned off for Accounts Note in your '
+                'phone settings.',
+              );
+            }
+          },
+        ),
+        if (s.dailyReminder)
+          ListTile(
+            leading: const SizedBox(width: 40),
+            title: const Text('Reminder time'),
+            trailing: Text(time),
+            onTap: pickTime,
+          ),
+        SwitchListTile(
+          secondary: IconTile(
+            icon: Icons.pie_chart_outline_rounded,
+            color: AppColors.tileColorFor('Budget alerts'),
+          ),
+          title: const Text('Budget alerts'),
+          subtitle: const Text('When spending reaches a budget\'s alert line and its limit'),
+          value: s.budgetAlerts,
+          onChanged: n.setBudgetAlerts,
+        ),
+        SwitchListTile(
+          secondary: IconTile(
+            icon: Icons.event_note_outlined,
+            color: AppColors.tileColorFor('Bill reminders'),
+          ),
+          title: const Text('Bill reminders'),
+          subtitle: const Text('The day before a recurring expense is added'),
+          value: s.billReminders,
+          onChanged: n.setBillReminders,
         ),
       ],
     );
   }
 }
+
+/// App lock (PIN) and fingerprint unlock.
+class _SecurityToggles extends ConsumerWidget {
+  const _SecurityToggles();
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final lock = ref.watch(appLockProvider);
+    final n = ref.read(appLockProvider.notifier);
+
+    Future<void> toggleLock(bool on) async {
+      if (on) {
+        final pin = await askNewPin(context);
+        if (pin == null) return;
+        await n.setPin(pin);
+        if (context.mounted) {
+          SnackbarHelper.showSuccess(context, 'App lock is on.');
+        }
+      } else {
+        final pin = await askPin(context, 'Enter your current PIN');
+        if (pin == null) return;
+        if (!n.checkPin(pin)) {
+          if (context.mounted) SnackbarHelper.showError(context, 'Wrong PIN.');
+          return;
+        }
+        await n.disable();
+      }
+    }
+
+    return Column(
+      children: [
+        SwitchListTile(
+          key: const Key('app-lock'),
+          secondary: IconTile(
+            icon: Icons.lock_outline_rounded,
+            color: AppColors.tileColorFor('App lock'),
+          ),
+          title: const Text('App lock'),
+          subtitle: Text(
+            lock.enabled
+                ? 'A PIN is asked for when the app opens'
+                : 'Ask for a 4-digit PIN when the app opens',
+          ),
+          value: lock.enabled,
+          onChanged: toggleLock,
+        ),
+        if (lock.enabled)
+          SwitchListTile(
+            key: const Key('biometric-unlock'),
+            secondary: IconTile(
+              icon: Icons.fingerprint_rounded,
+              color: AppColors.tileColorFor('Unlock with fingerprint'),
+            ),
+            title: const Text('Unlock with fingerprint'),
+            subtitle: const Text('Or face, where the phone supports it'),
+            value: lock.biometrics,
+            onChanged: (on) async {
+              final ok = await n.setBiometrics(on);
+              if (on && !ok && context.mounted) {
+                SnackbarHelper.showError(
+                  context,
+                  'Fingerprint unlock is not set up on this phone.',
+                );
+              }
+            },
+          ),
+        if (lock.enabled)
+          ListTile(
+            leading: const SizedBox(width: 40),
+            title: const Text('Change PIN'),
+            onTap: () async {
+              final current = await askPin(context, 'Enter your current PIN');
+              if (current == null || !context.mounted) return;
+              if (!n.checkPin(current)) {
+                SnackbarHelper.showError(context, 'Wrong PIN.');
+                return;
+              }
+              final pin = await askNewPin(context);
+              if (pin == null) return;
+              await n.setPin(pin);
+              if (context.mounted) {
+                SnackbarHelper.showSuccess(context, 'PIN changed.');
+              }
+            },
+          ),
+      ],
+    );
+  }
+}
+

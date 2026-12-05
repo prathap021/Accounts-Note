@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../core/services/app_review_service.dart';
@@ -5,6 +7,8 @@ import '../data/repositories/offline_transaction_repository.dart';
 import '../data/repositories/transaction_repository.dart';
 import '../models/transaction_model.dart';
 import 'auth_provider.dart';
+import 'automation_provider.dart';
+import 'subscription_provider.dart';
 import 'sync_provider.dart';
 
 final transactionRepositoryProvider = Provider<TransactionRepository>((ref) {
@@ -18,6 +22,25 @@ class _TransactionFilterNotifier extends Notifier<TransactionFilter> {
   TransactionFilter build() => const TransactionFilter();
 
   void update(TransactionFilter filter) => state = filter;
+
+  /// Drops the typed search and keeps every other filter. Activity calls it
+  /// when the user leaves the tab, so coming back starts from the full list
+  /// rather than a stale search box.
+  void clearSearch() {
+    // Called just after Activity closes, which may be because the whole app
+    // is going away (sign-out, tests tearing down).
+    if (!ref.mounted) return;
+    final f = state;
+    if (f.searchQuery == null || f.searchQuery!.isEmpty) return;
+    state = TransactionFilter(
+      startDate: f.startDate,
+      endDate: f.endDate,
+      type: f.type,
+      categoryId: f.categoryId,
+      paymentMethod: f.paymentMethod,
+      creditCardId: f.creditCardId,
+    );
+  }
 }
 
 final transactionFilterProvider =
@@ -65,16 +88,23 @@ class TransactionActionsNotifier extends Notifier<AsyncValue<void>> {
     return const AsyncData(null);
   }
 
+  /// Refuses with [DailyLimitReached] as the error when today's allowance for
+  /// the entry's type is used up, so the form can offer an upgrade.
   Future<bool> addTransaction(TransactionModel tx) async {
     if (_uid == null) return false;
     state = const AsyncLoading();
+    final blocked = await ref.read(dailyLimitCheckerProvider).check(tx.type);
+    if (blocked != null) {
+      state = AsyncError(blocked, StackTrace.current);
+      return false;
+    }
     final result = await _repo.addTransaction(tx);
     return result.when(
-      success: (_) {
+      success: (saved) {
         state = const AsyncData(null);
-        // Counter drift is acceptable; never block the ledger on it.
-        ref.read(transactionRepositoryProvider).incrementLifetimeCount(_uid!);
-        AppReviewService.checkAndAskForReview();
+        // May notify that a budget just reached its alert line or its limit.
+        unawaited(ref.read(budgetAlertsProvider).afterAdd(saved));
+        unawaited(ref.read(appReviewServiceProvider).recordTransactionAdded());
         return true;
       },
       failure: (f) {
@@ -100,21 +130,29 @@ class TransactionActionsNotifier extends Notifier<AsyncValue<void>> {
     );
   }
 
-  Future<bool> deleteTransaction(String txId) async {
-    if (_uid == null) return false;
+  /// Deletes, and returns the record as it was for [undoDelete]. Null when
+  /// nothing was deleted.
+  Future<TransactionModel?> deleteTransaction(String txId) async {
+    if (_uid == null) return null;
     state = const AsyncLoading();
     final result = await _repo.deleteTransaction(txId);
     return result.when(
-      success: (_) {
+      success: (previous) {
         state = const AsyncData(null);
-        return true;
+        return previous;
       },
       failure: (f) {
         state = AsyncError(f, StackTrace.current);
-        return false;
+        return null;
       },
     );
   }
+
+  Future<bool> undoDelete(TransactionModel previous) async {
+    final result = await _repo.restoreDeleted(previous);
+    return result.isSuccess;
+  }
+
 }
 
 final transactionActionsProvider =

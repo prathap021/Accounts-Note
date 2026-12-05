@@ -7,6 +7,7 @@ import '../core/theme/app_theme.dart';
 import '../core/theme/responsive.dart';
 import '../core/utils/currency_formatter.dart';
 import '../models/category_model.dart';
+import '../models/credit_card_model.dart';
 import '../models/transaction_model.dart';
 
 class TransactionTile extends StatelessWidget {
@@ -17,8 +18,15 @@ class TransactionTile extends StatelessWidget {
   /// icon and colour; a missing category falls back to a direction arrow.
   final CategoryModel? category;
 
+  /// The card this was charged to, when it still exists. Its current name
+  /// wins over the one stored on the transaction, so a rename shows at once.
+  final CreditCardModel? creditCard;
+
   final VoidCallback? onTap;
   final VoidCallback? onDelete;
+
+  /// Swipe right to edit.
+  final VoidCallback? onEdit;
 
   /// Grouped lists already print the day above the row, so they turn the date
   /// off and the meta line shows just the time.
@@ -29,23 +37,30 @@ class TransactionTile extends StatelessWidget {
     required this.transaction,
     this.currency = 'INR',
     this.category,
+    this.creditCard,
     this.onTap,
     this.onDelete,
+    this.onEdit,
     this.showDate = true,
   });
 
   bool get _isIncome => transaction.type == TransactionType.income;
 
-  /// Time / date plus payment method — the quiet third line.
+  /// Time / date plus how it was paid — the quiet third line. A card charge
+  /// names the card rather than the generic "Credit Card".
   String _metaLine() {
+    final payment = creditCard?.displayName ??
+        transaction.creditCardName ??
+        transaction.paymentMethod;
+    final account = transaction.isOnCard ? null : transaction.accountName;
     final parts = <String>[
       if (showDate)
         DateFormat('MMM d, yyyy · h:mm a').format(transaction.date)
       else
         DateFormat('h:mm a').format(transaction.date),
-      if (transaction.paymentMethod != null &&
-          transaction.paymentMethod!.isNotEmpty)
-        transaction.paymentMethod!,
+      if (payment != null && payment.isNotEmpty) payment,
+      if (account != null && account.isNotEmpty) account,
+      if (transaction.hasReceipt) 'Receipt',
     ];
     return parts.join('  ·  ');
   }
@@ -58,7 +73,7 @@ class TransactionTile extends StatelessWidget {
         content: Text(
           '${transaction.categoryName} · '
           '${CurrencyFormatter.format(transaction.amount, currencyCode: currency)}'
-          '\n\nThis cannot be undone.',
+          '\n\nYou can undo this for a few seconds afterwards.',
         ),
         actions: [
           TextButton(
@@ -90,9 +105,37 @@ class TransactionTile extends StatelessWidget {
 
     return Dismissible(
       key: ValueKey(transaction.id),
-      direction:
-          onDelete == null ? DismissDirection.none : DismissDirection.endToStart,
+      direction: switch ((onEdit != null, onDelete != null)) {
+        (true, true) => DismissDirection.horizontal,
+        (false, true) => DismissDirection.endToStart,
+        (true, false) => DismissDirection.startToEnd,
+        _ => DismissDirection.none,
+      },
+      // Swipe right: edit.
       background: Container(
+        alignment: Alignment.centerLeft,
+        margin: const EdgeInsets.symmetric(vertical: 2),
+        padding: const EdgeInsets.only(left: AppSpacing.xl),
+        decoration: BoxDecoration(
+          color: scheme.primaryContainer,
+          borderRadius: BorderRadius.circular(AppRadii.card),
+        ),
+        child: Row(
+          children: [
+            Icon(Icons.edit_outlined, color: scheme.onPrimaryContainer),
+            const SizedBox(width: AppSpacing.sm),
+            Text(
+              'Edit',
+              style: theme.textTheme.labelLarge?.copyWith(
+                color: scheme.onPrimaryContainer,
+                fontWeight: FontWeight.w700,
+              ),
+            ),
+          ],
+        ),
+      ),
+      // Swipe left: delete.
+      secondaryBackground: Container(
         alignment: Alignment.centerRight,
         margin: const EdgeInsets.symmetric(vertical: 2),
         padding: const EdgeInsets.only(right: AppSpacing.xl),
@@ -116,7 +159,13 @@ class TransactionTile extends StatelessWidget {
         ),
       ),
       // Swiping is easy to do by accident on a ledger — always ask first.
-      confirmDismiss: (_) => _confirmDelete(context),
+      confirmDismiss: (direction) async {
+        if (direction == DismissDirection.startToEnd) {
+          onEdit?.call();
+          return false; // The row stays; the editor opens.
+        }
+        return _confirmDelete(context);
+      },
       onDismissed: (_) => onDelete?.call(),
       child: Material(
         color: Colors.transparent,
@@ -234,7 +283,8 @@ class _CategoryAvatar extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final scheme = Theme.of(context).colorScheme;
-    final color = category != null ? Color(category!.color) : fallbackColor;
+    final color =
+        category != null ? categoryColor(category!.color) : fallbackColor;
     final icon = category != null
         ? iconFor(category!.icon)
         : (isIncome ? Icons.south_west_rounded : Icons.north_east_rounded);

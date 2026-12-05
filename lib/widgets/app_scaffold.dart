@@ -1,15 +1,22 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
-import '../features/contribute/contribution_dialogs.dart';
+import '../core/constants/app_constants.dart';
+import '../core/services/app_update_service.dart';
+import '../core/services/notifications.dart';
+import '../providers/automation_provider.dart';
 import '../core/sync/background_sync.dart';
-import '../providers/contribution_provider.dart';
+import '../providers/subscription_provider.dart';
 import '../providers/sync_provider.dart';
+import 'app_tab_bar.dart';
 
 /// Persistent bottom navigation for top-level tabs (ShellRoute).
-/// Also hosts the optional contribution prompt (never blocks transactions).
+/// Also starts the subscription controller, which must be listening to the
+/// store from the moment the signed-in app opens.
 class AppScaffold extends ConsumerStatefulWidget {
   final Widget child;
   const AppScaffold({super.key, required this.child});
@@ -33,18 +40,60 @@ class _AppScaffoldState extends ConsumerState<AppScaffold>
     ('/reports', Icons.insights_outlined, Icons.insights_rounded, 'Reports'),
   ];
 
-  bool _promptInFlight = false;
-  bool _promptScheduled = false;
-
   @override
   void initState() {
     super.initState();
     WidgetsBinding.instance.addObserver(this);
     BackgroundSync.setAppInForeground(true);
+    // After the first frame, so none of this delays the dashboard.
+    WidgetsBinding.instance.addPostFrameCallback((_) async {
+      if (!mounted) return;
+      ref.read(appUpdateControllerProvider.notifier).checkOnLaunch();
+      final notifications = ref.read(appNotificationsProvider);
+      await notifications.init();
+      _taps = notifications.taps.listen(_openFromNotification);
+      final launchedWith = await notifications.launchAction();
+      if (launchedWith != null) _openFromNotification(launchedWith);
+      if (!mounted) return;
+      await ref.read(notificationSettingsProvider.notifier).reapply();
+      _runRecurring();
+    });
+  }
+
+  StreamSubscription<String>? _taps;
+
+  /// Makes any recurring entries that came due, once the device ledger is
+  /// open (and again whenever the app returns to the front).
+  Future<void> _runRecurring() async {
+    final ready = await ref.read(localStoreReadyProvider.future);
+    if (!ready || !mounted) return;
+    final added = await ref.read(recurringRunnerProvider).run();
+    if (added > 0 && mounted) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          behavior: SnackBarBehavior.floating,
+          content: Text(
+            'Added $added recurring '
+            '${added == 1 ? 'entry' : 'entries'} that came due.',
+          ),
+        ),
+      );
+    }
+  }
+
+  void _openFromNotification(String action) {
+    if (!mounted) return;
+    switch (action) {
+      case NotificationAction.addExpense:
+        context.push('/transaction/add', extra: TransactionType.expense);
+      case NotificationAction.openBudgets:
+        context.go('/budgets');
+    }
   }
 
   @override
   void dispose() {
+    _taps?.cancel();
     WidgetsBinding.instance.removeObserver(this);
     BackgroundSync.setAppInForeground(false);
     super.dispose();
@@ -60,6 +109,9 @@ class _AppScaffoldState extends ConsumerState<AppScaffold>
     BackgroundSync.setAppInForeground(resumed);
     if (resumed) {
       ref.read(syncManagerProvider).syncNow();
+      // Picks up an update that finished downloading while the app was away.
+      ref.read(appUpdateControllerProvider.notifier).checkOnLaunch();
+      _runRecurring();
     } else {
       // Leaving the app: hand anything still queued to the OS scheduler.
       final sync = ref.read(syncManagerProvider);
@@ -72,81 +124,57 @@ class _AppScaffoldState extends ConsumerState<AppScaffold>
     return index == -1 ? 0 : index;
   }
 
-  void _scheduleContributionPrompt() {
-    if (_promptInFlight || _promptScheduled || !mounted) return;
-    _promptScheduled = true;
-    WidgetsBinding.instance.addPostFrameCallback((_) async {
-      _promptScheduled = false;
-      if (!mounted) return;
-      if (!ref.read(shouldShowContributionPromptProvider)) return;
-      await _presentContributionPrompt();
-    });
-  }
-
-  Future<void> _presentContributionPrompt() async {
-    if (_promptInFlight || !mounted) return;
-    _promptInFlight = true;
-    try {
-      final result = await showContributionPromptDialog(context);
-      if (!mounted) return;
-      final actions = ref.read(contributionActionsProvider.notifier);
-      if (result == ContributionPromptResult.contribute) {
-        await actions.markPromptShownToday();
-        if (mounted) context.push('/contribute');
-      } else {
-        // Not Now or barrier dismiss — suppress for the rest of today.
-        await actions.declinePromptForToday();
-      }
-    } finally {
-      _promptInFlight = false;
-    }
-  }
-
   @override
   Widget build(BuildContext context) {
     final location = GoRouterState.of(context).matchedLocation;
     final currentIndex = _currentIndex(location);
-    final scheme = Theme.of(context).colorScheme;
 
-    ref.listen<bool>(shouldShowContributionPromptProvider, (prev, next) {
-      if (next) _scheduleContributionPrompt();
+    // Purchases can arrive at any time (a renewal on launch, a purchase that
+    // finished while the app was closed), so the controller is kept listening
+    // for the whole session, not only while the plan screen is open. A
+    // provider nothing listens to is paused, hence a listener, not a read.
+    ref.listen(subscriptionControllerProvider, (_, _) {});
+
+    // A background update has downloaded: offer the restart, never force it.
+    ref.listen<AppUpdateState>(appUpdateControllerProvider, (prev, next) {
+      if (next.phase != UpdatePhase.readyToInstall ||
+          prev?.phase == UpdatePhase.readyToInstall) {
+        return;
+      }
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          behavior: SnackBarBehavior.floating,
+          duration: const Duration(days: 1),
+          content: const Text('An update is ready to install.'),
+          action: SnackBarAction(
+            label: 'Restart',
+            onPressed: () =>
+                ref.read(appUpdateControllerProvider.notifier).install(),
+          ),
+        ),
+      );
     });
 
-    if (ref.watch(shouldShowContributionPromptProvider)) {
-      _scheduleContributionPrompt();
-    }
-
     return Scaffold(
+      // The bar floats on the canvas, but pages stop above it (no
+      // extendBody): each tab's own Scaffold places its button relative to
+      // its own bottom edge, which would otherwise sit behind the bar.
       body: widget.child,
-      bottomNavigationBar: DecoratedBox(
-        decoration: BoxDecoration(
-          color: scheme.surfaceContainer,
-          border: Border(top: BorderSide(color: scheme.outlineVariant)),
-          boxShadow: [
-            BoxShadow(
-              color: Theme.of(context).shadowColor.withValues(alpha: 0.05),
-              blurRadius: 20,
-              offset: const Offset(0, -6),
-            ),
-          ],
-        ),
-        child: SafeArea(
-          top: false,
-          child: NavigationBar(
+      bottomNavigationBar: SafeArea(
+        top: false,
+        minimum: const EdgeInsets.only(bottom: 10),
+        child: Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 16),
+          child: AppTabBar(
             selectedIndex: currentIndex,
-            onDestinationSelected: (i) {
+            onSelected: (i) {
               if (i == currentIndex) return;
               HapticFeedback.selectionClick();
               context.go(_tabs[i].$1);
             },
-            destinations: [
+            tabs: [
               for (final tab in _tabs)
-                NavigationDestination(
-                  icon: Icon(tab.$2),
-                  selectedIcon: Icon(tab.$3),
-                  label: tab.$4,
-                  tooltip: tab.$4,
-                ),
+                AppTab(icon: tab.$2, selectedIcon: tab.$3, label: tab.$4),
             ],
           ),
         ),

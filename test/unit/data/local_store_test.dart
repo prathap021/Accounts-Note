@@ -1,5 +1,5 @@
 import 'package:flutter_test/flutter_test.dart';
-import 'package:income_expense_tracker/data/local/sync_status.dart';
+import 'package:accounts_note/data/local/sync_status.dart';
 
 import '../../support/fixtures.dart';
 
@@ -118,6 +118,36 @@ void main() {
       expect(emissions.length, greaterThan(1), reason: 'change notifications fire');
     });
 
+    test('a burst of writes, like a cloud pull, is one emission', () async {
+      final emissions = <int>[];
+      final sub = hive.store.watch().listen((items) => emissions.add(items.length));
+      await Future<void>.delayed(const Duration(milliseconds: 20));
+      expect(emissions, [0]);
+
+      await hive.store.putAll([
+        for (var i = 0; i < 200; i++)
+          txFixture(id: 'bulk-$i', date: DateTime(2026, 9, 1 + i % 28)),
+      ]);
+      await Future<void>.delayed(const Duration(milliseconds: 50));
+      await sub.cancel();
+
+      expect(emissions, [0, 200],
+          reason: 'screens rebuild once for the batch, not once per record');
+    });
+
+    test('readers between changes share one decoded list', () async {
+      await hive.store.put(txFixture(id: 'one'));
+      final first = hive.store.getAll();
+      expect(identical(first, hive.store.getAll()), isTrue);
+
+      await hive.store.put(txFixture(id: 'two'));
+      final after = hive.store.getAll();
+      expect(identical(first, after), isFalse, reason: 'a write refreshes it');
+      expect(after.map((t) => t.id), containsAll(['one', 'two']));
+      expect(() => after.add(txFixture(id: 'x')), throwsUnsupportedError,
+          reason: 'shared, so nobody may change it in place');
+    });
+
     test('emits when a record is removed', () async {
       await hive.store.put(txFixture(id: 'one'));
       final emissions = <int>[];
@@ -133,6 +163,36 @@ void main() {
   });
 
   group('reconcileFromCloud', () {
+    test('rewrites nothing when the cloud matches the device', () async {
+      final same = [
+        for (var i = 0; i < 50; i++) txFixture(id: 'same-$i'),
+      ];
+      await hive.store.reconcileFromCloud(same);
+
+      var events = 0;
+      final sub = hive.store.watch().skip(1).listen((_) => events++);
+      await Future<void>.delayed(const Duration(milliseconds: 20));
+      await hive.store.reconcileFromCloud(same);
+      await Future<void>.delayed(const Duration(milliseconds: 50));
+      await sub.cancel();
+
+      expect(events, 0, reason: 'a refresh with no changes wakes nobody');
+      expect(hive.store.getAll(), hasLength(50));
+    });
+
+    test('writes only the records that changed', () async {
+      await hive.store.reconcileFromCloud([
+        txFixture(id: 'a', amount: 10),
+        txFixture(id: 'b', amount: 20),
+      ]);
+      await hive.store.reconcileFromCloud([
+        txFixture(id: 'a', amount: 10),
+        txFixture(id: 'b', amount: 25),
+      ]);
+      expect(hive.store.getById('a')!.amount, 10);
+      expect(hive.store.getById('b')!.amount, 25);
+    });
+
     test('adds records the cloud has and we do not', () async {
       await hive.store.reconcileFromCloud([
         txFixture(id: 'remote-1').copyWith(syncStatus: SyncStatus.synced),

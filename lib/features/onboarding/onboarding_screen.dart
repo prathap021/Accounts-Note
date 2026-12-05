@@ -5,6 +5,7 @@ import 'package:go_router/go_router.dart';
 import '../../core/theme/app_theme.dart';
 import '../../providers/settings_provider.dart';
 import '../../widgets/app_logo.dart';
+import 'currency_setup_dialog.dart';
 
 class OnboardingScreen extends ConsumerStatefulWidget {
   const OnboardingScreen({super.key});
@@ -25,8 +26,12 @@ class _OnboardingScreenState extends ConsumerState<OnboardingScreen> {
     super.dispose();
   }
 
-  void _finishOnboarding() {
-    ref.read(settingsProvider.notifier).setHasSeenOnboarding(true);
+  Future<void> _finishOnboarding() async {
+    // First run: settle the currency before anything is logged in it.
+    await chooseStartingCurrency(context, ref);
+    if (!mounted) return;
+    await ref.read(settingsProvider.notifier).setHasSeenOnboarding(true);
+    if (!mounted) return;
     context.go('/login');
   }
 
@@ -90,7 +95,7 @@ class _OnboardingScreenState extends ConsumerState<OnboardingScreen> {
                           vertical: AppSpacing.lg,
                         ),
                       ),
-                      child: Text(_currentPage == 0 ? 'Next' : 'Get started'),
+                      child: Text(_currentPage == 0 ? 'Next' : 'Acknowledge'),
                     ),
                   ],
                 ),
@@ -147,17 +152,17 @@ class _IntroPage extends StatelessWidget {
           ),
           const SizedBox(height: AppSpacing.lg),
           const _FeatureRow(
-            icon: Icons.save_alt_rounded,
-            title: 'Backups you control',
+            icon: Icons.insights_rounded,
+            title: 'Reports you can keep',
             description:
-                'Export a full backup of your ledger to your own local storage whenever you like.',
+                'See where your money goes, and export any period as a PDF or Excel file.',
           ),
           const SizedBox(height: AppSpacing.lg),
           const _FeatureRow(
             icon: Icons.lock_outline_rounded,
             title: 'No ads, no trackers',
             description:
-                'Your data syncs securely to your own Google account — nothing hidden.',
+                'Your data syncs securely to your account in the cloud.',
           ),
         ],
       ),
@@ -254,7 +259,7 @@ class _PrivacyPage extends StatelessWidget {
           ),
           const SizedBox(height: AppSpacing.md),
           Text(
-            'We value your privacy. Your financial data is encrypted and securely stored in your personal Google account.',
+            'We value your privacy. Your financial data is encrypted and stored securely in your own account.',
             style: theme.textTheme.bodyLarge?.copyWith(
               color: scheme.onSurfaceVariant,
               height: 1.5,

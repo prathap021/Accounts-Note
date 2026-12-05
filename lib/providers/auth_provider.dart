@@ -18,8 +18,24 @@ final authStateProvider = StreamProvider<fb.User?>((ref) {
 });
 
 final currentUidProvider = Provider<String?>((ref) {
+  // While signing out, every screen already treats the user as gone, so
+  // their live Firestore listeners close before the sign-in ends. Otherwise
+  // they fail with PERMISSION_DENIED the moment Firebase signs out.
+  if (ref.watch(signingOutProvider)) return null;
   return ref.watch(authStateProvider).asData?.value?.uid;
 });
+
+/// True for the moment between closing the user's data and signing out.
+final signingOutProvider = NotifierProvider<SigningOutNotifier, bool>(
+  SigningOutNotifier.new,
+);
+
+class SigningOutNotifier extends Notifier<bool> {
+  @override
+  bool build() => false;
+
+  void set(bool value) => state = value;
+}
 
 /// Holds transient UI state (loading / error) for auth actions so screens
 /// don't manage their own booleans and can just watch this notifier.
@@ -151,32 +167,23 @@ class AuthActionsNotifier extends Notifier<AsyncValue<void>> {
         }
         await sync.stop();
         // Wipe the local ledger: the next account must not see this one's.
+        // The count of entries still waiting to upload goes with it, since
+        // those entries are gone; the server's count is kept.
+        final uid = ref.read(currentUidProvider);
         await ref.read(transactionLocalStoreProvider).clear();
-        await _repo.signOut();
+        if (uid != null) await ref.read(dailyUsageStoreProvider).clear(uid);
+        // Close every live listener on this user's data first, then sign
+        // out, so none of them is cut off mid-listen.
+        final signingOut = ref.read(signingOutProvider.notifier);
+        signingOut.set(true);
+        try {
+          await Future<void>.delayed(const Duration(milliseconds: 150));
+          await _repo.signOut();
+        } finally {
+          signingOut.set(false);
+        }
         return Result.success(null);
       });
-
-  Future<Result<void>> deleteAccount() async {
-    state = const AsyncLoading();
-    // Stop syncing so nothing re-uploads mid-delete, but keep the local ledger
-    // until the delete actually succeeds — if it fails the user still has an
-    // account, and wiping their data first would strand them with an empty one.
-    await ref.read(syncManagerProvider).stop();
-
-    final result = await _repo.deleteAccount();
-    await result.when(
-      success: (_) async {
-        await ref.read(transactionLocalStoreProvider).clear();
-        state = const AsyncData(null);
-      },
-      failure: (f) async {
-        // Deletion did not happen: resume syncing so the account keeps working.
-        await ref.read(syncManagerProvider).start();
-        state = AsyncError(f, StackTrace.current);
-      },
-    );
-    return result;
-  }
 }
 
 final authActionsProvider =

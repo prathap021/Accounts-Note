@@ -1,0 +1,4 @@
+source "https://rubygems.org"
+
+# Releases to TestFlight and the App Store from a Mac: `bundle exec fastlane <lane>`.
+gem "fastlane", "~> 2.225"

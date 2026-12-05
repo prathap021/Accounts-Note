@@ -1,0 +1,4 @@
+source "https://rubygems.org"
+
+# Releases to Google Play from this machine: `bundle exec fastlane <lane>`.
+gem "fastlane", "~> 2.225"

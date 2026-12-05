@@ -1,0 +1,3 @@
+app_identifier("com.accountsnote.app")
+# The team and the App Store Connect key come from fastlane/.env (git-ignored).
+team_id(ENV["APPLE_TEAM_ID"])

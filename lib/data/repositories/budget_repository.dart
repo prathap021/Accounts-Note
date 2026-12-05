@@ -2,6 +2,7 @@ import 'package:cloud_firestore/cloud_firestore.dart';
 
 import '../../core/constants/app_constants.dart';
 import '../../core/utils/result.dart';
+import 'queued_write.dart';
 import '../../models/budget_model.dart';
 
 class BudgetRepository {
@@ -24,7 +25,7 @@ class BudgetRepository {
       // One budget per (period, categoryId) — use a deterministic doc id
       // so re-saving updates instead of duplicating.
       final docId = '${budget.period}_${budget.categoryId ?? 'overall'}';
-      await _col(uid).doc(docId).set(budget.toMap());
+      await commitOrQueue(_col(uid).doc(docId).set(budget.toMap()));
       return Result.success(null);
     } catch (e) {
       return Result.failure(AppFailure.fromException(e));
@@ -33,7 +34,7 @@ class BudgetRepository {
 
   Future<Result<void>> deleteBudget(String uid, String budgetId) async {
     try {
-      await _col(uid).doc(budgetId).delete();
+      await commitOrQueue(_col(uid).doc(budgetId).delete());
       return Result.success(null);
     } catch (e) {
       return Result.failure(AppFailure.fromException(e));

@@ -1,5 +1,5 @@
 import 'package:flutter_test/flutter_test.dart';
-import 'package:income_expense_tracker/core/utils/currency_formatter.dart';
+import 'package:accounts_note/core/utils/currency_formatter.dart';
 
 /// Money formatting is shown on nearly every screen, so a regression here is
 /// both highly visible and easy to introduce.
@@ -13,7 +13,18 @@ void main() {
     });
 
     test('falls back to the code itself for anything unknown', () {
-      expect(CurrencyFormatter.symbolFor('JPY'), 'JPY ');
+      expect(CurrencyFormatter.symbolFor('XYZ'), 'XYZ ');
+    });
+
+    test('knows every Play currency, without confusing dollars', () {
+      expect(CurrencyFormatter.symbolFor('JPY'), '¥');
+      expect(CurrencyFormatter.symbolFor('CAD'), 'CA\$');
+      expect(CurrencyFormatter.symbolFor('AUD'), 'A\$');
+    });
+
+    test('currencies without minor units show no decimals', () {
+      expect(CurrencyFormatter.format(1500, currencyCode: 'JPY'), '¥1,500');
+      expect(CurrencyFormatter.format(1500, currencyCode: 'USD'), '\$1,500.00');
     });
   });
 

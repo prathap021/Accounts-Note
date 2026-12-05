@@ -9,6 +9,11 @@ flutter analyze              # static analysis; run this too
 
 A green run means the behaviours below still hold.
 
+Whole user flows (sign-up, logging transactions, filters, budgets, cards,
+settings, offline sync) are covered end-to-end on a device by the Patrol
+suite in [`patrol_test/`](../patrol_test/README.md). Run it with
+`patrol test`; `flutter test` covers only this folder.
+
 ### While working on one area
 
 ```bash
@@ -69,21 +74,41 @@ genhtml coverage/lcov.info -o coverage/html   # needs lcov installed
 | `unit/greeting_test.dart` | Time-of-day greeting buckets and display-name resolution |
 | `unit/models/transaction_model_test.dart` | Hive and Firestore serialization round-trips, including maps written by older builds |
 | `unit/data/local_store_test.dart` | Ordering, the pending queue, `watch()` notifications, cloud reconciliation, per-user isolation |
-| `unit/data/transaction_filter_test.dart` | The Activity filter flow: type, category, payment method, date range, search |
+| `unit/data/transaction_filter_test.dart` | The Activity filter flow: type, category, payment method, credit card, date range, search |
 | `unit/data/aggregation_test.dart` | The numbers behind the dashboard, Reports and Budgets |
 | `unit/data/offline_sync_test.dart` | Offline writes, tombstoned deletes, replay de-duplication, failure and retry |
 | `unit/data/category_repository_test.dart` | Category CRUD and the delete-vs-archive rule |
 | `unit/data/budget_repository_test.dart` | Budget upsert keying, period scoping |
+| `unit/data/credit_card_repository_test.dart` | Card CRUD, ordering, per-user isolation, and writes the server never acknowledges (offline) |
+| `unit/models/credit_card_model_test.dart` | Card serialization, display name, and the guards that keep a full card number out |
+| `unit/credit_card_totals_test.dart` | The total for a filter, and each card's spend this month across month boundaries |
+| `unit/models/subscription_test.dart` | Plan prices and daily limits, which states keep a plan (cancelled until it ends; on hold, paused, expired never), parsing the profile, and the App Store account tag matching the backend's |
+| `unit/data/daily_usage_test.dart` | Which local day an entry counts against, the on-device count of entries not yet uploaded, and that each new entry uploads with its day-counter bump |
+| `unit/state/subscription_controller_test.dart` | The daily limit check (free, paid, expired, unsynced entries) and buying: verify-then-acknowledge, upgrades, cancelled and pending payments, refused purchases, restore, unconfirmed purchases picked up at launch |
 | `unit/state/settings_provider_test.dart` | Theme, currency and onboarding persistence |
 | `unit/state/sync_state_test.dart` | The Synced / Syncing / Pending / Failed labels |
 | `unit/email_verification_test.dart` | Who is gated behind verification — email/password yes, Google and Apple never |
 | `unit/password_reset_test.dart` | Reset failure wording, including the unregistered-address case |
-| `unit/delete_account_test.dart` | Account deletion for email accounts, and that cloud data goes first |
-| `widget/transaction_tile_test.dart` | Activity row content, amount sign and colour, category icon, swipe-to-delete confirmation |
+| `widget/transaction_tile_test.dart` | Activity row content, amount sign and colour, category icon, card name, swipe-to-delete confirmation |
+| `widget/credit_card_filter_test.dart` | Activity filtered by card: the live total in the filter sheet, the applied total, net with refunds, whole-day date ranges |
+| `widget/credit_card_form_test.dart` | The add/edit card form: what it saves and hands back, digits-only last 4, refusing a card number |
 | `widget/sync_status_chip_test.dart` | Sync chip and failure banner states |
 | `widget/verify_email_screen_test.dart` | Email-verification gate: address shown, resend cooldown, silent re-check on resume vs. reporting on manual check |
 | `widget/forgot_password_sheet_test.dart` | Password reset: validation, carried-over email, confirmation |
-| `widget/delete_progress_test.dart` | Account-deletion progress: step sequencing, optional backup step, non-dismissible |
+| `unit/currencies_test.dart` | Every Play currency listed once and formattable, country → currency, the country default for new installs only, and plan prices in rupees or dollars |
+| `unit/review_and_update_test.dart` | When an update is blocking or background, the 3-day pause after "no", restart only on request, no Play → unavailable; and when the rating prompt appears |
+| `widget/currency_setup_test.dart` | First-run currency: from the location when allowed, the region's otherwise, and "Not now" never asks for location |
+| `unit/data/subscription_repository_test.dart` | Which verification failures are final: a function that is not deployed is always retried, so a purchase is never kept without its plan |
+| `widget/backup_flow_test.dart` | Back up now (share sheet, unsynced-entries warning) and Import a backup (preview, currency switch, refused files, cancel) |
+| `widget/report_period_test.dart` | Reports for any period: the Custom option, cancelling the calendar, a past period with both end days in full, an empty period, and the export format sheet |
+| `unit/report_export_test.dart` | Report files: the period's entries and totals, CSV rows, the Excel summary and transactions sheets, a valid PDF, text the PDF fonts cannot draw |
+| `unit/state/first_sync_test.dart` | When the dashboard shimmers: while the box opens and on a first sign-in until the first sync, but never over data already on the device |
+| `widget/subscription_screen_test.dart` | The plan screen: three plans with prices and limits, status and today's use, subscribe/upgrade labels, no-store notice, restore; and the limit-reached sheet |
+| `unit/app_lock_test.dart` | PIN stored only as a salted hash, every launch locks, 5 wrong tries → 30 s wait, relock after 30 s away, fingerprint must work before it is turned on, Forgot PIN dialog above the router |
+| `unit/accounts_test.dart` | Account balances from opening balance, entries and transfers (card charges, deleted entries and closed accounts left out); accounts and transfers through Firestore; the account fields on a transaction |
+| `unit/report_insights_test.dart` | Spending and income by category (adding up to the totals), the trend by day, week or month with empty slices kept, and the Day period |
+| `unit/csv_import_test.dart` | Reading CSV files: this app's export, bank statements with title lines and Debit/Credit columns, signed amounts, Cr/Dr, date and amount formats, and files refused with a reason |
+| `support/fake_subscriptions.dart` | A fake app store and purchase verifier, shared with the Patrol suite |
 | `widget/responsive_test.dart` | Proportional sizing, and the fallback when ScreenUtil is not initialised |
 | `widget/theme_scaling_test.dart` | Theme builds and type actually scales at non-1.0 factors |
 | `widget/ui_smoke_test.dart` | Shared design-system widgets render in light and dark, including buttons under unbounded width |

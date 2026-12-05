@@ -1,0 +1,155 @@
+# Releases Accounts Note to Google Play from this machine. Every secret stays
+# local: the upload keystore through android/key.properties, the Play
+# publishing key through fastlane/.env (both git-ignored).
+#
+#   cd android
+#   bundle exec fastlane internal            # internal testing
+#   bundle exec fastlane beta                # closed testing
+#   bundle exec fastlane release             # production
+#   bundle exec fastlane promote from:internal to:alpha
+#
+# Options for internal / beta / release:
+#   version:1.2.0   version name (default: pubspec.yaml)
+#   build:7         build number (default: one above the highest on Play)
+
+require "fileutils"
+require "tmpdir"
+
+default_platform(:android)
+
+PACKAGE = "com.accountsnote.app".freeze
+PLAY_TRACKS = %w[internal alpha beta production].freeze
+
+# The Flutter project, two levels above this file (android/fastlane).
+def project_root
+  File.expand_path(File.join(FastlaneCore::FastlaneFolder.path, "..", ".."))
+end
+
+def pubspec_version(root)
+  line = File.readlines(File.join(root, "pubspec.yaml"))
+             .find { |l| l.start_with?("version:") }
+  version = line && line[/version:\s*(\d+\.\d+\.\d+)/, 1]
+  UI.user_error!("No version in pubspec.yaml") unless version
+  version
+end
+
+def release_status
+  status = ENV["PLAY_RELEASE_STATUS"].to_s.strip
+  status.empty? ? "completed" : status
+end
+
+platform :android do
+  before_all do
+    key = ENV["PLAY_JSON_KEY_FILE"].to_s
+    if key.empty? || !File.exist?(File.expand_path(key))
+      UI.user_error!(
+        "Set PLAY_JSON_KEY_FILE in android/fastlane/.env to the Play " \
+        "publishing key's path (see .env.example)."
+      )
+    end
+  end
+
+  desc "Build and upload to internal testing"
+  lane :internal do |options|
+    publish(track: "internal", options: options)
+  end
+
+  desc "Build and upload to closed testing"
+  lane :beta do |options|
+    publish(track: "alpha", options: options)
+  end
+
+  desc "Build and upload to production"
+  lane :release do |options|
+    publish(track: "production", options: options)
+  end
+
+  desc "Move an uploaded build to another track without rebuilding " \
+       "(from:internal to:alpha, or to:production; build:N, default latest)"
+  lane :promote do |options|
+    from = (options[:from] || "internal").to_s
+    to = (options[:to] || "alpha").to_s
+    code = options[:build] ||
+           google_play_track_version_codes(track: from).map(&:to_i).max
+    UI.user_error!("Nothing on the #{from} track to promote") unless code
+    UI.important("Promoting build #{code}: #{from} → #{to}")
+    upload_to_play_store(
+      track: from,
+      track_promote_to: to,
+      version_code: code.to_i,
+      release_status: release_status,
+      skip_upload_apk: true,
+      skip_upload_aab: true,
+      skip_upload_metadata: true,
+      skip_upload_changelogs: true,
+      skip_upload_images: true,
+      skip_upload_screenshots: true
+    )
+  end
+
+  # One above the highest build number on any Play track, so an upload
+  # never repeats one Play has seen.
+  private_lane :next_build do
+    codes = PLAY_TRACKS.flat_map do |track|
+      google_play_track_version_codes(track: track)
+    rescue StandardError
+      [] # A track with nothing on it yet.
+    end
+    (codes.map(&:to_i).max || 0) + 1
+  end
+
+  private_lane :publish do |args|
+    track = args[:track]
+    options = args[:options] || {}
+    root = project_root
+
+    # The build falls back to the debug key without key.properties, which
+    # Play would refuse; stop here instead.
+    %w[android/key.properties android/app/google-services.json
+       lib/firebase_options.dart].each do |file|
+      next if File.exist?(File.join(root, file))
+
+      UI.user_error!("#{file} is missing. It is git-ignored and stays on " \
+                     "this machine; restore it before releasing.")
+    end
+
+    version = (options[:version] || pubspec_version(root)).to_s
+    build = (options[:build] || next_build).to_i
+    UI.header("Accounts Note #{version} (#{build}) → Google Play #{track}")
+
+    Dir.chdir(root) do
+      sh("flutter", "pub", "get")
+      sh("flutter", "build", "appbundle", "--release",
+         "--build-name=#{version}", "--build-number=#{build}")
+    end
+
+    aab = File.join(root, "build/app/outputs/bundle/release/app-release.aab")
+    signer = sh("keytool", "-printcert", "-jarfile", aab, log: false)
+    unless signer.include?("CN=Accounts Note")
+      UI.user_error!("The bundle is not signed with the upload key.")
+    end
+
+    # "What's new" for this build, from distribution/whatsnew.
+    metadata = Dir.mktmpdir("play-metadata")
+    changelogs = File.join(metadata, "en-US", "changelogs")
+    FileUtils.mkdir_p(changelogs)
+    FileUtils.cp(File.join(root, "distribution/whatsnew/whatsnew-en-US"),
+                 File.join(changelogs, "#{build}.txt"))
+
+    upload_to_play_store(
+      package_name: PACKAGE,
+      track: track,
+      aab: aab,
+      release_status: release_status,
+      version_name: "#{version} (#{build})",
+      metadata_path: metadata,
+      skip_upload_metadata: true,
+      skip_upload_changelogs: false,
+      skip_upload_images: true,
+      skip_upload_screenshots: true
+    )
+    UI.success("Uploaded #{version} (#{build}) to #{track}.")
+  ensure
+    FileUtils.rm_rf(metadata) if metadata
+  end
+end

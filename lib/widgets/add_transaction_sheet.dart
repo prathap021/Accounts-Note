@@ -1,63 +1,89 @@
 import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
 import '../core/constants/app_constants.dart';
 import '../core/theme/app_theme.dart';
+import '../features/subscription/limit_reached_sheet.dart';
+import '../providers/subscription_provider.dart';
 
 /// Single entry point for "add a transaction" so every surface that offers it
 /// (dashboard FAB, activity FAB) asks the same question the same way.
 Future<void> showAddTransactionSheet(BuildContext context) {
   return showModalBottomSheet<void>(
     context: context,
+    // Over the whole app, bottom bar included, not just the current tab.
+    useRootNavigator: true,
     builder: (sheetContext) => const _AddTransactionSheet(),
   );
 }
 
-class _AddTransactionSheet extends StatelessWidget {
+class _AddTransactionSheet extends ConsumerWidget {
   const _AddTransactionSheet();
 
   /// Resolve the router before closing the sheet, so navigation never runs
   /// against a context that is on its way out of the tree.
-  void _open(BuildContext context, TransactionType type) {
+  ///
+  /// Checks today's allowance first: with it used up, the user is told so
+  /// here rather than after filling in the whole form.
+  Future<void> _open(
+    BuildContext context,
+    WidgetRef ref,
+    TransactionType type,
+  ) async {
     final router = GoRouter.of(context);
-    Navigator.pop(context);
-    router.push('/transaction/add', extra: type);
+    final navigator = Navigator.of(context);
+    final blocked = await ref.read(dailyLimitCheckerProvider).check(type);
+    navigator.pop();
+    if (blocked == null) {
+      router.push('/transaction/add', extra: type);
+      return;
+    }
+    final rootContext = router.routerDelegate.navigatorKey.currentContext;
+    if (rootContext != null && rootContext.mounted) {
+      await showDailyLimitReachedSheet(rootContext, blocked);
+    }
   }
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context, WidgetRef ref) {
     final theme = Theme.of(context);
 
+    // Scrollable because the form this opens autofocuses its amount field:
+    // the keyboard rises while this sheet is still animating away, and the
+    // shrunken space would otherwise overflow it for those frames.
     return SafeArea(
-      child: Padding(
-        padding: const EdgeInsets.fromLTRB(
-          AppSpacing.xl,
-          0,
-          AppSpacing.xl,
-          AppSpacing.xl,
-        ),
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Text('What would you like to add?', style: theme.textTheme.titleLarge),
-            const SizedBox(height: AppSpacing.xl),
-            _TypeOption(
-              icon: Icons.south_west_rounded,
-              color: AppColors.income,
-              title: 'Income',
-              subtitle: 'Salary, freelance, refunds…',
-              onTap: () => _open(context, TransactionType.income),
-            ),
-            const SizedBox(height: AppSpacing.md),
-            _TypeOption(
-              icon: Icons.north_east_rounded,
-              color: AppColors.expense,
-              title: 'Expense',
-              subtitle: 'Food, travel, bills…',
-              onTap: () => _open(context, TransactionType.expense),
-            ),
-          ],
+      child: SingleChildScrollView(
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(
+            AppSpacing.xl,
+            0,
+            AppSpacing.xl,
+            AppSpacing.xl,
+          ),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text('What would you like to add?', style: theme.textTheme.titleLarge),
+              const SizedBox(height: AppSpacing.xl),
+              _TypeOption(
+                icon: Icons.south_west_rounded,
+                color: AppColors.income,
+                title: 'Income',
+                subtitle: 'Salary, freelance, refunds…',
+                onTap: () => _open(context, ref, TransactionType.income),
+              ),
+              const SizedBox(height: AppSpacing.md),
+              _TypeOption(
+                icon: Icons.north_east_rounded,
+                color: AppColors.expense,
+                title: 'Expense',
+                subtitle: 'Food, travel, bills…',
+                onTap: () => _open(context, ref, TransactionType.expense),
+              ),
+            ],
+          ),
         ),
       ),
     );

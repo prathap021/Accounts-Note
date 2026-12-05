@@ -44,6 +44,8 @@ app.*.map.json
 /android/app/debug
 /android/app/profile
 /android/app/release
+# Kotlin 2.x build cache, written during an Android build.
+/android/.kotlin/
 
 # ---- Secrets / local Firebase config (do not commit) ----
 # Generate locally with: dart pub global activate flutterfire_cli && flutterfire configure
@@ -81,3 +83,22 @@ firebase-adminsdk*.json
 .firebase/
 skills-lock.json
 
+
+# Patrol: generated on every `patrol test` / `patrol develop` run
+patrol_test/test_bundle.dart
+/test_bundle.dart
+
+# Local browser-test output
+playwright-report/
+test-results/
+
+# Fastlane (local releases): keys and generated files stay out of the repo.
+# The .env files with key paths are covered by the .env rules above.
+*.p8
+**/fastlane/report.xml
+**/fastlane/Preview.html
+**/fastlane/README.md
+**/fastlane/screenshots/
+**/fastlane/test_output/
+vendor/bundle/
+.bundle/

@@ -1,7 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:income_expense_tracker/providers/settings_provider.dart';
+import 'package:accounts_note/providers/settings_provider.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 /// Settings survive restarts, so both the in-memory state and what lands in
@@ -15,14 +15,18 @@ void main() {
     SharedPreferences.setMockInitialValues(initialValues);
     final prefs = await SharedPreferences.getInstance();
     final container = ProviderContainer(
-      overrides: [sharedPreferencesProvider.overrideWithValue(prefs)],
+      overrides: [
+        sharedPreferencesProvider.overrideWithValue(prefs),
+        deviceCountryProvider.overrideWithValue('IN'),
+      ],
     );
     addTearDown(container.dispose);
     return container;
   }
 
   group('defaults', () {
-    test('a fresh install follows the system theme and uses INR', () async {
+    test('a fresh install in India follows the system theme and uses INR',
+        () async {
       final container = await containerWith({});
       final settings = container.read(settingsProvider);
 

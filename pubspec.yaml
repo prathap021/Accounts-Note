@@ -1,7 +1,7 @@
-name: income_expense_tracker
+name: accounts_note
 description: Open-source Income & Expense Tracker built with Flutter, Riverpod, and Firestore.
 publish_to: 'none'
-version: 1.0.0+1
+version: 1.0.0+5
 # SPDX-License-Identifier: MIT
 # See LICENSE in the repository root.
 
@@ -19,7 +19,6 @@ dependencies:
   cloud_firestore: ^6.9.0
   firebase_analytics: ^12.5.0
   firebase_crashlytics: ^5.3.0
-  firebase_messaging: ^16.6.0
 
   # ---- Auth providers ----
   google_sign_in: ^7.2.0
@@ -70,7 +69,6 @@ dependencies:
   equatable: ^2.0.7
   connectivity_plus: ^7.3.1
   flutter_svg: ^2.0.10+1
-  google_fonts: ^8.2.1
   cloud_functions: ^6.4.0
   url_launcher: ^6.3.2
   number_to_indian_words: ^1.0.1
@@ -82,6 +80,16 @@ dependencies:
   package_info_plus: ^10.2.1
   number_to_words: ^1.0.0
   excel: ^4.0.6
+  in_app_purchase: ^3.3.1
+  in_app_purchase_android: ^0.5.5
+  geolocator: ^14.0.1
+  geocoding: ^5.0.1
+  file_picker: ^13.3.2
+  flutter_timezone: ^5.1.1
+  timezone: ^0.11.2
+  local_auth: ^3.0.2
+  flutter_image_compress: ^2.5.1
+  flutter_displaymode: ^0.7.0
 
 dev_dependencies:
   flutter_test:
@@ -93,10 +101,38 @@ dev_dependencies:
   fake_cloud_firestore: ^4.2.0
   firebase_auth_mocks: ^0.15.2
   flutter_launcher_icons: ^0.14.4
+  patrol: ^4.11.0
+
+# Patrol end-to-end tests (patrol_test/). Run with `patrol test`, not
+# `flutter test` — see patrol_test/README.md.
+patrol:
+  app_name: Accounts Note
+  test_directory: patrol_test
+  android:
+    package_name: com.accountsnote.app
+  ios:
+    bundle_id: com.accountsnote.app
+
 flutter:
   uses-material-design: true
   assets:
     - assets/branding/
+
+  # Figtree (SIL Open Font License, assets/fonts/figtree/OFL.txt). Bundled so
+  # the app looks the same on first launch offline as it does online.
+  fonts:
+    - family: Figtree
+      fonts:
+        - asset: assets/fonts/figtree/Figtree-Regular.ttf
+          weight: 400
+        - asset: assets/fonts/figtree/Figtree-Medium.ttf
+          weight: 500
+        - asset: assets/fonts/figtree/Figtree-SemiBold.ttf
+          weight: 600
+        - asset: assets/fonts/figtree/Figtree-Bold.ttf
+          weight: 700
+        - asset: assets/fonts/figtree/Figtree-ExtraBold.ttf
+          weight: 800
 
 flutter_launcher_icons:
   android: true

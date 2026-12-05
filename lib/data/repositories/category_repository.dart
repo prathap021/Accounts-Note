@@ -1,7 +1,10 @@
+import 'dart:async';
+
 import 'package:cloud_firestore/cloud_firestore.dart';
 
 import '../../core/constants/app_constants.dart';
 import '../../core/utils/result.dart';
+import 'queued_write.dart';
 import '../../models/category_model.dart';
 
 class CategoryRepository {
@@ -26,7 +29,7 @@ class CategoryRepository {
   Future<Result<CategoryModel>> addCategory(String uid, CategoryModel category) async {
     try {
       final ref = _col(uid).doc();
-      await ref.set(category.toMap());
+      await commitOrQueue(ref.set(category.toMap()));
       return Result.success(
         CategoryModel(
           id: ref.id,
@@ -44,27 +47,65 @@ class CategoryRepository {
 
   Future<Result<void>> updateCategory(String uid, CategoryModel category) async {
     try {
-      await _col(uid).doc(category.id).update(category.toMap());
+      await commitOrQueue(
+          _col(uid).doc(category.id).update(category.toMap()));
       return Result.success(null);
     } catch (e) {
       return Result.failure(AppFailure.fromException(e));
     }
   }
 
-  /// Default categories are archived (hidden) rather than hard-deleted,
-  /// since historical transactions reference them by denormalized name.
-  /// Custom categories with no transaction history are deleted outright.
-  Future<Result<void>> deleteOrArchiveCategory(
+  /// The name every type's catch-all category has. Transactions from a
+  /// deleted category move here, so it can never be deleted itself.
+  static const fallbackName = 'Other';
+
+  /// The "Other" category of [type], created if the user has none.
+  Future<Result<CategoryModel>> findOrCreateFallback(
     String uid,
-    CategoryModel category, {
-    required bool hasTransactions,
-  }) async {
+    TransactionType type,
+  ) async {
     try {
-      if (category.isDefault || hasTransactions) {
-        await _col(uid).doc(category.id).update({'isArchived': true});
-      } else {
-        await _col(uid).doc(category.id).delete();
+      final query = _col(uid)
+          .where('type', isEqualTo: type.name)
+          .where('name', isEqualTo: fallbackName)
+          .limit(1);
+      // The device's copy first, so this answers at once offline; the server
+      // only when the cache has nothing, and not for long.
+      var snap = await query.get(const GetOptions(source: Source.cache));
+      if (snap.docs.isEmpty) {
+        try {
+          snap = await query.get().timeout(kWriteAckTimeout);
+        } on TimeoutException {
+          // Offline with nothing cached: create one below.
+        }
       }
+      if (snap.docs.isNotEmpty) {
+        final doc = snap.docs.first;
+        if (doc.data()['isArchived'] == true) {
+          await commitOrQueue(doc.reference.update({'isArchived': false}));
+        }
+        return Result.success(CategoryModel.fromDoc(doc));
+      }
+      return addCategory(
+        uid,
+        CategoryModel(
+          id: '',
+          name: fallbackName,
+          icon: 'category',
+          color: 0xFF757575,
+          type: type,
+          isDefault: true,
+          createdAt: DateTime.now(),
+        ),
+      );
+    } catch (e) {
+      return Result.failure(AppFailure.fromException(e));
+    }
+  }
+
+  Future<Result<void>> deleteCategory(String uid, String categoryId) async {
+    try {
+      await commitOrQueue(_col(uid).doc(categoryId).delete());
       return Result.success(null);
     } catch (e) {
       return Result.failure(AppFailure.fromException(e));

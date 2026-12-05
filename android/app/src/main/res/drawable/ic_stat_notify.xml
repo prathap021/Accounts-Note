@@ -1,0 +1,22 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Status-bar icon for notifications: the logo's mark (two ruled lines and a
+     rising trend line), white on transparent as Android requires. Android
+     tints it; a full-colour launcher icon here shows as a white blob. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="24dp"
+    android:height="24dp"
+    android:viewportWidth="100"
+    android:viewportHeight="100">
+    <path
+        android:strokeColor="#FFFFFFFF"
+        android:strokeAlpha="0.6"
+        android:strokeWidth="8"
+        android:strokeLineCap="round"
+        android:pathData="M25,70 L75,70 M25,81.8 L57,81.8" />
+    <path
+        android:strokeColor="#FFFFFFFF"
+        android:strokeWidth="10.5"
+        android:strokeLineCap="round"
+        android:strokeLineJoin="round"
+        android:pathData="M25.8,54.8 L43.8,34.8 L57.8,47 L77.8,23.2" />
+</vector>

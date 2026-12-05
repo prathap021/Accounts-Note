@@ -1,0 +1,4 @@
+# The Play publishing key stays on this machine, outside the repository;
+# fastlane/.env says where (see .env.example).
+json_key_file(ENV["PLAY_JSON_KEY_FILE"])
+package_name("com.accountsnote.app")

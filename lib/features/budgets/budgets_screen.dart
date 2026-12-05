@@ -64,7 +64,7 @@ class BudgetsScreen extends ConsumerWidget {
     final budgetsAsync = ref.watch(budgetsStreamProvider);
     final progressAsync = ref.watch(budgetProgressProvider);
     final period = ref.watch(currentPeriodProvider);
-    final currency = ref.watch(settingsProvider).currency;
+    final currency = ref.watch(settingsProvider.select((s) => s.currency));
 
     return Scaffold(
       floatingActionButton: FloatingActionButton.extended(
@@ -74,7 +74,7 @@ class BudgetsScreen extends ConsumerWidget {
         label: const Text('New budget'),
       ),
       body: RefreshIndicator(
-        color: AppColors.brand,
+        color: AppColors.primary,
         onRefresh: () async => ref.invalidate(budgetProgressProvider),
         child: CustomScrollView(
           physics: const AlwaysScrollableScrollPhysics(),
@@ -183,6 +183,8 @@ class BudgetsScreen extends ConsumerWidget {
   void _showBudgetForm(BuildContext context) {
     showModalBottomSheet(
       context: context,
+      // Over the whole app, bottom bar included, not just this tab.
+      useRootNavigator: true,
       isScrollControlled: true,
       builder: (_) => const _BudgetFormSheet(),
     );
@@ -248,7 +250,7 @@ class _BudgetOverview extends StatelessWidget {
               value: ratio.toDouble(),
               minHeight: 8.rh,
               backgroundColor: scheme.surfaceContainerHighest,
-              color: over ? AppColors.expense : AppColors.brand,
+              color: over ? AppColors.expense : AppColors.primary,
             ),
           ),
           const SizedBox(height: AppSpacing.md),
@@ -473,14 +475,14 @@ class _BudgetFormSheetState extends ConsumerState<_BudgetFormSheet> {
     final categoriesAsync =
         ref.watch(categoriesStreamProvider(TransactionType.expense));
     final period = ref.watch(currentPeriodProvider);
-    final currency = ref.watch(settingsProvider).currency;
+    final currency = ref.watch(settingsProvider.select((s) => s.currency));
 
     return Padding(
       padding: EdgeInsets.only(
         left: AppSpacing.xl,
         right: AppSpacing.xl,
         top: AppSpacing.sm,
-        bottom: MediaQuery.of(context).viewInsets.bottom + AppSpacing.xl,
+        bottom: MediaQuery.viewInsetsOf(context).bottom + AppSpacing.xl,
       ),
       child: SingleChildScrollView(
         child: Column(

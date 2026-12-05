@@ -24,19 +24,6 @@
 		<string>????</string>
 		<key>CFBundleVersion</key>
 		<string>$(FLUTTER_BUILD_NUMBER)</string>
-		<key>CFBundleURLTypes</key>
-		<array>
-			<dict>
-				<key>CFBundleTypeRole</key>
-				<string>Editor</string>
-				<key>CFBundleURLName</key>
-				<string>com.example.incomeExpenseTracker.stripe</string>
-				<key>CFBundleURLSchemes</key>
-				<array>
-					<string>accountsnote</string>
-				</array>
-			</dict>
-		</array>
 		<key>LSRequiresIPhoneOS</key>
 		<true/>
 		<key>UIApplicationSceneManifest</key>
@@ -60,6 +47,10 @@
 				</array>
 			</dict>
 		</dict>
+		<key>NSLocationWhenInUseUsageDescription</key>
+		<string>Your approximate location is used once to choose the currency you keep accounts in. It stays on your phone.</string>
+		<key>NSFaceIDUsageDescription</key>
+		<string>Face ID unlocks Accounts Note when the app lock is on.</string>
 		<key>NSPhotoLibraryUsageDescription</key>
 		<string>Accounts Note needs photo access so you can set a profile picture.</string>
 		<key>NSCameraUsageDescription</key>
@@ -92,5 +83,18 @@
 			<string>com.accountsnote.sync.refresh</string>
 			<string>com.accountsnote.sync.processing</string>
 		</array>
-	</dict>
+	<!-- Google sign-in returns to the app through this scheme: the
+	     REVERSED_CLIENT_ID from GoogleService-Info.plist. -->
+	<key>CFBundleURLTypes</key>
+	<array>
+		<dict>
+			<key>CFBundleTypeRole</key>
+			<string>Editor</string>
+			<key>CFBundleURLSchemes</key>
+			<array>
+				<string>com.googleusercontent.apps.670037205594-nc28vph0pgac17l59igpg26hrvmof3tv</string>
+			</array>
+		</dict>
+	</array>
+</dict>
 </plist>

@@ -17,6 +17,20 @@ class TransactionLocalStore {
   Box<Map>? _box;
   String? _uid;
 
+  /// Every record, decoded and newest first, including tombstones. Built on
+  /// first read after a change and shared until the next one, so the many
+  /// readers of a change (the list, the dashboard's totals, the sync counts)
+  /// decode the box once between them instead of once each.
+  List<TransactionModel>? _decoded;
+
+  /// The same, without tombstones: what the screens show.
+  List<TransactionModel>? _visible;
+
+  void _invalidate() {
+    _decoded = null;
+    _visible = null;
+  }
+
   String? get uid => _uid;
   bool get isOpen => _box?.isOpen ?? false;
 
@@ -29,29 +43,33 @@ class TransactionLocalStore {
     await close();
     _box = await Hive.openBox<Map>(boxNameFor(uid));
     _uid = uid;
+    _invalidate();
   }
 
   Future<void> close() async {
     await _box?.close();
     _box = null;
     _uid = null;
+    _invalidate();
   }
 
   /// Wipes this user's local ledger — used on sign-out and account deletion so
   /// nothing is left on the device.
   Future<void> clear() async {
+    _invalidate();
     await _box?.clear();
+    _invalidate();
   }
 
   List<TransactionModel> _readAll({bool includeDeleted = false}) {
     final box = _box;
     if (box == null || !box.isOpen) return const [];
-    final items = box.values
-        .map(TransactionModel.fromLocalMap)
-        .where((t) => includeDeleted || !t.isDeleted)
-        .toList();
-    items.sort((a, b) => b.date.compareTo(a.date));
-    return items;
+    final all = _decoded ??= List.unmodifiable(
+      box.values.map(TransactionModel.fromLocalMap).toList()
+        ..sort((a, b) => b.date.compareTo(a.date)),
+    );
+    if (includeDeleted) return all;
+    return _visible ??= List.unmodifiable(all.where((t) => !t.isDeleted));
   }
 
   /// Newest first, excluding records tombstoned for deletion.
@@ -78,17 +96,44 @@ class TransactionLocalStore {
   int get failedCount =>
       pending().where((t) => t.syncStatus == SyncStatus.failed).length;
 
-  /// Emits the current list immediately, then again on every local change, so
+  /// Emits the current list immediately, then again after local changes, so
   /// the UI never waits on the network for its first frame.
-  Stream<List<TransactionModel>> watch() async* {
-    yield getAll();
+  ///
+  /// Hive reports every record written as a separate event: a cloud pull of
+  /// a few hundred entries is a few hundred events. They are gathered into
+  /// one emission per burst, so a sync rebuilds the screens once, not once
+  /// per record (which is what made pull-to-refresh and the first launch
+  /// stutter).
+  Stream<List<TransactionModel>> watch() {
     final box = _box;
-    if (box == null || !box.isOpen) return;
-    yield* box.watch().map((_) => getAll());
+    if (box == null || !box.isOpen) return Stream.value(getAll());
+
+    StreamSubscription<BoxEvent>? events;
+    Timer? flush;
+    late final StreamController<List<TransactionModel>> out;
+    out = StreamController<List<TransactionModel>>(
+      onListen: () {
+        out.add(getAll());
+        events = box.watch().listen((_) {
+          _invalidate();
+          flush ??= Timer(Duration.zero, () {
+            flush = null;
+            if (!out.isClosed && box.isOpen) out.add(getAll());
+          });
+        });
+      },
+      onCancel: () async {
+        flush?.cancel();
+        await events?.cancel();
+      },
+    );
+    return out.stream;
   }
 
   Future<void> put(TransactionModel tx) async {
+    _invalidate();
     await _box?.put(tx.id, tx.toLocalMap());
+    _invalidate();
   }
 
   /// Bulk upsert used by the cloud pull. Writes once so watchers rebuild a
@@ -96,17 +141,32 @@ class TransactionLocalStore {
   Future<void> putAll(Iterable<TransactionModel> items) async {
     final box = _box;
     if (box == null || !box.isOpen) return;
+    _invalidate();
     await box.putAll({for (final t in items) t.id: t.toLocalMap()});
+    _invalidate();
   }
 
   Future<void> remove(String id) async {
+    _invalidate();
     await _box?.delete(id);
+    _invalidate();
   }
 
   Future<void> removeAll(Iterable<String> ids) async {
     final box = _box;
     if (box == null || !box.isOpen) return;
+    _invalidate();
     await box.deleteAll(ids);
+    _invalidate();
+  }
+
+  /// Same keys, same values. Local maps hold only primitives.
+  static bool _sameRecord(Map? stored, Map<String, dynamic> next) {
+    if (stored == null || stored.length != next.length) return false;
+    for (final e in next.entries) {
+      if (stored[e.key] != e.value) return false;
+    }
+    return true;
   }
 
   /// Replaces the local set with what the cloud returned, while protecting any
@@ -120,10 +180,14 @@ class TransactionLocalStore {
       for (final t in pending()) t.id,
     };
 
+    // Only what actually changed: rewriting identical records would wake
+    // every listener for nothing on each sync.
     final toWrite = <String, Map>{};
     for (final t in remote) {
       if (locallyPending.contains(t.id)) continue;
-      toWrite[t.id] = t.toLocalMap();
+      final next = t.toLocalMap();
+      if (_sameRecord(box.get(t.id), next)) continue;
+      toWrite[t.id] = next;
     }
 
     // Anything the cloud no longer has, and that we are not still pushing,
@@ -135,7 +199,9 @@ class TransactionLocalStore {
         .map((t) => t.id)
         .toList();
 
+    _invalidate();
     if (toWrite.isNotEmpty) await box.putAll(toWrite);
     if (stale.isNotEmpty) await box.deleteAll(stale);
+    _invalidate();
   }
 }

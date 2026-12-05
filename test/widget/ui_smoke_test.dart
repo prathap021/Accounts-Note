@@ -1,11 +1,11 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:income_expense_tracker/core/constants/app_constants.dart';
-import 'package:income_expense_tracker/core/theme/app_theme.dart';
-import 'package:income_expense_tracker/models/category_model.dart';
-import 'package:income_expense_tracker/models/transaction_model.dart';
-import 'package:income_expense_tracker/widgets/summary_card.dart';
-import 'package:income_expense_tracker/widgets/transaction_tile.dart';
+import 'package:accounts_note/core/constants/app_constants.dart';
+import 'package:accounts_note/core/theme/app_theme.dart';
+import 'package:accounts_note/models/category_model.dart';
+import 'package:accounts_note/models/transaction_model.dart';
+import 'package:accounts_note/widgets/summary_card.dart';
+import 'package:accounts_note/widgets/transaction_tile.dart';
 
 TransactionModel _tx(TransactionType type, {String? note = 'Weekly shop'}) =>
     TransactionModel(
@@ -41,7 +41,8 @@ Widget _host(Widget child, ThemeData theme) => MaterialApp(
     );
 
 void main() {
-  // AppTheme builds a google_fonts text theme, which needs the binding.
+  // AppTheme reads the screen size for its scale factors, which needs the
+  // binding.
   TestWidgetsFlutterBinding.ensureInitialized();
 
   final gallery = Column(
@@ -123,7 +124,7 @@ void main() {
       tester.view.devicePixelRatio = 1.0;
       addTearDown(tester.view.reset);
 
-      // Built inside the test so google_fonts resolves within the test zone.
+      // Built inside the test, at the size set above.
       final theme = brightness == Brightness.light
           ? AppTheme.light()
           : AppTheme.dark();

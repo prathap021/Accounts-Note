@@ -1,0 +1,145 @@
+# Releases Accounts Note to TestFlight and the App Store from a Mac. Every
+# secret stays local: the App Store Connect key and team through
+# fastlane/.env (git-ignored); signing is done by Xcode with that key, so no
+# certificates or profiles are kept anywhere.
+#
+#   cd ios
+#   bundle exec fastlane internal     # TestFlight, internal testers
+#   bundle exec fastlane beta         # TestFlight, external groups too
+#   bundle exec fastlane release      # App Store Connect (submit:true to
+#                                     # send it for review as well)
+#
+# Options: version:1.2.0 (default: pubspec.yaml), build:7 (default: one above
+# the latest TestFlight build).
+
+require "shellwords"
+
+default_platform(:ios)
+
+BUNDLE_ID = "com.accountsnote.app".freeze
+
+def project_root
+  File.expand_path(File.join(FastlaneCore::FastlaneFolder.path, "..", ".."))
+end
+
+def pubspec_version(root)
+  line = File.readlines(File.join(root, "pubspec.yaml"))
+             .find { |l| l.start_with?("version:") }
+  version = line && line[/version:\s*(\d+\.\d+\.\d+)/, 1]
+  UI.user_error!("No version in pubspec.yaml") unless version
+  version
+end
+
+def required_env(name)
+  value = ENV[name].to_s.strip
+  UI.user_error!("Set #{name} in ios/fastlane/.env (see .env.example).") if value.empty?
+  value
+end
+
+platform :ios do
+  desc "Build and upload to TestFlight for internal testers"
+  lane :internal do |options|
+    publish(channel: "internal", options: options)
+  end
+
+  desc "Build and upload to TestFlight, and send to the external groups"
+  lane :beta do |options|
+    publish(channel: "beta", options: options)
+  end
+
+  desc "Build and upload to App Store Connect (submit:true to send for review)"
+  lane :release do |options|
+    publish(channel: "release", options: options)
+  end
+
+  private_lane :publish do |args|
+    channel = args[:channel]
+    options = args[:options] || {}
+    root = project_root
+
+    %w[ios/Runner/GoogleService-Info.plist lib/firebase_options.dart].each do |file|
+      next if File.exist?(File.join(root, file))
+
+      UI.user_error!("#{file} is missing. It is git-ignored and stays on " \
+                     "this machine; restore it before releasing.")
+    end
+
+    team = required_env("APPLE_TEAM_ID")
+    key_id = required_env("APP_STORE_CONNECT_KEY_ID")
+    issuer = required_env("APP_STORE_CONNECT_ISSUER_ID")
+    key_file = File.expand_path(required_env("APP_STORE_CONNECT_KEY_FILE"))
+    UI.user_error!("No key file at #{key_file}") unless File.exist?(key_file)
+
+    api_key = app_store_connect_api_key(
+      key_id: key_id,
+      issuer_id: issuer,
+      key_filepath: key_file
+    )
+
+    version = (options[:version] || pubspec_version(root)).to_s
+    build = (options[:build] || latest_testflight_build_number(
+      api_key: api_key,
+      app_identifier: BUNDLE_ID,
+      initial_build_number: 0
+    ) + 1).to_i
+    UI.header("Accounts Note #{version} (#{build}) → #{channel}")
+
+    Dir.chdir(root) do
+      sh("flutter", "pub", "get")
+      # Flutter's config and the pods, without building: Xcode builds below.
+      sh("flutter", "build", "ios", "--release", "--config-only",
+         "--build-name=#{version}", "--build-number=#{build}")
+    end
+
+    # Xcode signs for the App Store with the API key, creating or fetching
+    # the distribution certificate and profile itself.
+    auth = "-allowProvisioningUpdates " \
+           "-authenticationKeyPath #{key_file.shellescape} " \
+           "-authenticationKeyID #{key_id} " \
+           "-authenticationKeyIssuerID #{issuer}"
+    ipa = build_app(
+      workspace: File.join(root, "ios/Runner.xcworkspace"),
+      scheme: "Runner",
+      configuration: "Release",
+      export_method: "app-store",
+      export_team_id: team,
+      xcargs: "#{auth} DEVELOPMENT_TEAM=#{team}",
+      export_xcargs: auth,
+      output_directory: File.join(root, "build/ios/fastlane"),
+      output_name: "AccountsNote.ipa"
+    )
+
+    notes = File.read(File.join(root, "distribution/whatsnew/whatsnew-en-US"))
+    case channel
+    when "internal"
+      upload_to_testflight(
+        api_key: api_key,
+        ipa: ipa,
+        changelog: notes,
+        skip_waiting_for_build_processing: true
+      )
+    when "beta"
+      upload_to_testflight(
+        api_key: api_key,
+        ipa: ipa,
+        changelog: notes,
+        distribute_external: true,
+        groups: ENV["TESTFLIGHT_GROUPS"].to_s.split(",").map(&:strip),
+        notify_external_testers: true
+      )
+    when "release"
+      upload_to_app_store(
+        api_key: api_key,
+        ipa: ipa,
+        app_version: version,
+        skip_metadata: true,
+        skip_screenshots: true,
+        run_precheck_before_submit: false,
+        submit_for_review: options[:submit].to_s == "true",
+        automatic_release: false,
+        force: true
+      )
+    end
+    UI.success("Uploaded #{version} (#{build}) for #{channel}.")
+  end
+end
