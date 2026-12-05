@@ -17,27 +17,45 @@ row**. This is the checklist for Accounts Note.
 
 Testers do not need to buy anything. The free plan is enough for the test.
 
-## Day 0: start
+## Status (December 5, 2026)
 
-1. Make sure the closed track shows the latest build as **Available to
-   selected testers** (Publishing overview shows no "Changes in review").
-2. In Testers Community → Submit App, submit Accounts Note with the opt-in link
-   above. This uses your one credit.
-3. Within about 6 hours their testers join. Check Play Console → Dashboard →
-   "Apply for access to production": it shows **"N testers currently
-   opted-in"**.
+- Closed test: **build 9** (1.0.0), live, testers group added, 178 countries.
+- Testers Community: submitted December 5, Starter plan (15 testers, a
+  16-day program). Testing starts within a few hours of submission.
+- Tester instructions are filled in on Testers Community → the app →
+  **Instructions** (what to try each day; no test account needed; free plan
+  only).
 
-## Days 1–14: once a day, takes 2 minutes
+## The plan, day by day
 
-- Dashboard: the opted-in count must stay **12 or more**. The 14 days count
-  only while it does; if it drops below 12 the count starts again.
+Testers Community runs **16 days** so that Google's **14 days with 12+
+testers** is met even if a few testers join late. They also ask for **2–3 app
+updates** during the test: Google looks for an app that was improved from
+tester feedback.
+
+| Day | Date (approx.) | What you do |
+|---|---|---|
+| 0 | Dec 5 | Submitted. Wait for testers to join (a few hours) |
+| 1 | Dec 6 | Dashboard shows "N testers currently opted-in": should reach 12+ |
+| 1–16 | daily | The 2-minute check below |
+| ~5 | Dec 10 | **Update 1**: fix anything from feedback or vitals, release (see below) |
+| ~10 | Dec 15 | **Update 2**: another small fix or improvement |
+| ~14 | Dec 19 | Optional **update 3** |
+| 15 | Dec 20 | Google's 14 days are complete: Dashboard → **Apply for production** turns on |
+| 16 | Dec 21 | Testers Community: Reports tab → download the **Production Access Report**; use it to answer Google's questions, then apply |
+
+## Every day, takes 2 minutes
+
+- Play Console → **Dashboard**: "testers currently opted-in" must stay **12 or
+  more**. The 14 days count only while it does; if it drops below 12 the
+  count starts again. If it drops, message Testers Community support.
 - Monitor and improve → **Android vitals** → Crashes and ANRs: fix anything
   new (see "Shipping a fix" below).
-- Monitor and improve → **Testing feedback** and Testers Community's
-  dashboard: read the reports, note what you change. You will need this for
-  the production questions.
-- Do **not** pause the closed track, remove the Google Group, or remove
-  countries during the 14 days.
+- Monitor and improve → **Testing feedback**, and Testers Community → the app
+  → **Reports**: read what testers found and write down what you change. You
+  need this for the production questions.
+- Do **not** pause the closed track, remove the Google Group, remove countries,
+  or change the tester list during the test.
 
 ## Shipping a fix during the test
 
