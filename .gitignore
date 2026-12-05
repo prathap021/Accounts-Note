@@ -100,5 +100,10 @@ test-results/
 **/fastlane/README.md
 **/fastlane/screenshots/
 **/fastlane/test_output/
-vendor/bundle/
+**/vendor/bundle/
 .bundle/
+# Release keys belong outside the repository (e.g. ~/keystores/); these
+# catch one copied in by mistake.
+play-publisher*.json
+**/keystores/
+**/fastlane/*.json

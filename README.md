@@ -415,15 +415,18 @@ outside the repository, for example in `~/keystores/`, and back them up.
 
 #### One-time setup
 
-1. **Ruby and Fastlane.** Install Ruby (Ubuntu: `sudo apt install ruby-full`;
-   macOS has it, or `brew install ruby`), then:
-   ```bash
-   gem install bundler
-   (cd android && bundle install)
-   (cd ios && bundle install)        # on a Mac, for iOS
-   ```
-   Commit the `Gemfile.lock` files this creates, so every release uses the
-   same Fastlane.
+Run `./scripts/setup-release.sh`. It installs Ruby and Bundler (asks for
+your password once), installs Fastlane inside the project
+(`android/vendor/bundle`, git-ignored), checks every local file and key below,
+and turns on a **pre-commit hook** ([scripts/hooks/pre-commit](scripts/hooks/pre-commit))
+that refuses any commit adding a keystore, key file, `.env`, Firebase config
+or password. It lists anything still missing; run it again until it says
+"All set". Commit the `Gemfile.lock` it creates, so every release uses the
+same Fastlane.
+
+What it checks for:
+
+1. **Ruby and Fastlane**, as above.
 2. **Play publishing key.** In Google Cloud (the Firebase project) → IAM →
    Service accounts, create one (e.g. `play-publisher`), add a JSON key and
    save it as `~/keystores/play-publisher.json`. In Play Console → **Users

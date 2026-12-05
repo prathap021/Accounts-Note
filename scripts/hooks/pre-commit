@@ -1,0 +1,39 @@
+#!/usr/bin/env bash
+# Refuses a commit that would add release keys, passwords or local config to
+# the repository. Enabled by scripts/setup-release.sh
+# (git config core.hooksPath scripts/hooks).
+#
+# The .gitignore already keeps these files out; this catches a `git add -f`
+# or a key pasted into an ordinary file. Bypass only if you are certain:
+# git commit --no-verify.
+set -euo pipefail
+
+files=$(git diff --cached --name-only --diff-filter=ACMR)
+
+sensitive_names='(^|/)(key\.properties|google-services\.json|GoogleService-Info\.plist|firebase_options\.dart|firebase\.json|\.firebaserc|\.env|\.env\.[^/]+)$|\.(jks|keystore|p8|p12|pem|mobileprovision)$|(service-account|firebase-adminsdk|play-publisher)[^/]*\.json$'
+blocked_files=$(printf '%s\n' "$files" | grep -E "$sensitive_names" | grep -vE '(^|/)\.env\.example$' || true)
+
+# Private keys and filled-in passwords in any file being committed.
+leaks=""
+for pattern in 'BEGIN [A-Z ]*PRIVATE KEY' '"private_key_id"' \
+               'storePassword=[A-Za-z0-9]' 'keyPassword=[A-Za-z0-9]' \
+               'AIza[0-9A-Za-z_-]{30}'; do
+  # This file holds the patterns themselves, so it is left out.
+  hits=$(git diff --cached -U0 -- . ':(exclude)scripts/hooks/pre-commit' |
+    grep -E '^\+' | grep -E "$pattern" | head -1 || true)
+  if [[ -n "$hits" ]]; then leaks+="  matches: $pattern"$'\n'; fi
+done
+
+if [[ -n "$blocked_files" || -n "$leaks" ]]; then
+  echo "✋ Commit refused: it would put release secrets in the repository." >&2
+  if [[ -n "$blocked_files" ]]; then
+    echo "Files that must stay on this machine:" >&2
+    printf '  %s\n' $blocked_files >&2
+    echo "Unstage them: git restore --staged <file>" >&2
+  fi
+  if [[ -n "$leaks" ]]; then
+    echo "Secret-looking text in the staged changes:" >&2
+    printf '%s' "$leaks" >&2
+  fi
+  exit 1
+fi
