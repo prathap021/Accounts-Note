@@ -68,6 +68,12 @@ as a normal Play update.
 
 ## Before production: one-time checks
 
+- [ ] Firebase project on the **Blaze** plan (Firebase console → Usage and
+      billing → Modify plan). Cloud Functions only run on Blaze; without it
+      they answer "500 Server Error", purchases go through in Play but
+      Premium never switches on, and `firebase deploy --only functions`
+      fails with "Extensions require the Blaze plan". Then redeploy:
+      `firebase deploy --only functions --project accounts-note-4ae3d`.
 - [ ] Prices in Play Console → Monetize → Subscriptions: Premium (Monthly)
       $1 (India ₹90), Premium (Yearly) $10 (India ₹900). Basic and Standard
       base plans deactivated.
