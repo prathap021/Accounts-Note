@@ -392,54 +392,139 @@ firebase emulators:exec --only firestore --project demo-accounts-note \
 
 See [patrol_test/README.md](patrol_test/README.md) for the end-to-end suite.
 
-### 8. CI/CD
+### 8. CI/CD and deployment
 
 Three GitHub Actions workflows live in [.github/workflows/](.github/workflows/):
 
 | Workflow | Runs on | What it does |
 |---|---|---|
 | [tests.yml](.github/workflows/tests.yml) | every push to `master` and every pull request | `flutter analyze` and `flutter test`; lints, builds and tests the Cloud Functions and Firestore rules on the Firestore emulator |
-| [release-android.yml](.github/workflows/release-android.yml) | a pushed tag `v*`, or **Run workflow** | runs the tests, builds a signed app bundle and uploads it to Google Play (closed testing by default) |
+| [release.yml](.github/workflows/release.yml) | a pushed version tag, or **Run workflow** | runs the tests, builds the Android app bundle and the iOS app, and publishes them to Google Play and App Store Connect, to the channel the tag names |
 | [deploy-firebase.yml](.github/workflows/deploy-firebase.yml) | a push to `master` that touches `functions/`, `firestore.rules`, `firestore.indexes.json` or `hosting/`, or **Run workflow** | runs the tests, then deploys functions, Firestore rules and indexes, and Hosting |
 
-The git-ignored config files are never in the repo: CI uses placeholders
-from [ci/](ci/) for tests, and the release and deploy workflows restore the
-real files from repository secrets.
+The git-ignored config files (signing key, `google-services.json`,
+`GoogleService-Info.plist`, `firebase_options.dart`, `firebase.json`,
+`functions/.env.*`) are never in the repository: CI uses placeholders from
+[ci/](ci/) for tests, and the release and deploy workflows restore the real
+files from repository secrets at build time, then delete them.
 
-**Releasing a new Android version**
+#### The tag decides where a release goes
 
-1. Update `version:` in `pubspec.yaml` (the part before `+`, e.g. `1.0.1`)
-   and the release notes in
-   [distribution/whatsnew/whatsnew-en-US](distribution/whatsnew/whatsnew-en-US).
-2. Commit, then tag and push:
+| Tag | Android | iOS |
+|---|---|---|
+| `v1.2.0-internal` | Google Play **internal testing** | **TestFlight** |
+| `v1.2.0-beta` | Google Play **closed testing** | **TestFlight** |
+| `v1.2.0` | Google Play **production** | **App Store Connect**, ready to submit for review |
+
+The version name is the tag's number (`1.2.0`), whatever `pubspec.yaml`
+says. The build number is set by CI (`1000 + run number`) and is the same on
+both platforms, so it always goes up and never repeats one a store has seen.
+
+#### Deploy steps
+
+**A. One-time setup for Android**
+
+1. In Google Cloud (the Firebase project), create a service account for
+   publishing and download its JSON key. In Play Console → **Users and
+   permissions** → **Invite new users**, invite its email with **Release apps
+   to testing tracks** and **Release to production**.
+2. Encode the files the build needs (`base64 -w0` on Linux, `base64 -i` on
+   macOS), from the project folder:
    ```bash
-   git tag v1.0.1 && git push origin master v1.0.1
+   base64 -w0 /path/to/accounts-note-upload.jks          # ANDROID_KEYSTORE_BASE64
+   base64 -w0 android/app/google-services.json           # GOOGLE_SERVICES_JSON_BASE64
+   base64 -w0 lib/firebase_options.dart                  # FIREBASE_OPTIONS_DART_BASE64
    ```
-3. The workflow uploads to the **closed testing (alpha)** track. For another
-   track, use Actions → **Release Android** → **Run workflow**.
+3. In GitHub → **Settings → Secrets and variables → Actions → New repository
+   secret**, add each secret in the table below marked "Android" or "both".
+   Paste the publishing key's JSON as `PLAY_SERVICE_ACCOUNT_JSON`.
+4. While Play still lists the app as a draft (never published), add the
+   variable `PLAY_RELEASE_STATUS` = `draft`; remove it once it is published.
 
-The build number is set by CI (`1000 + run number`), so it always goes up
-and never clashes with a number Play has already seen.
+**B. One-time setup for iOS** (needs an Apple Developer Program account)
 
-**Secrets** (Settings → Secrets and variables → Actions). Values ending in
-`_BASE64` are the file's contents, base64-encoded (`base64 -w0 <file>`).
+1. In App Store Connect, create the app with bundle ID `com.accountsnote.app`.
+2. In **Users and Access → Integrations → App Store Connect API**, create a
+   key with the **Admin** role (so Xcode can create the signing certificate
+   and profile) and download its `.p8` file; note the Key ID and Issuer ID.
+3. Add the iOS secrets from the table below; encode the files with
+   `base64 -i AuthKey_XXXX.p8` and `base64 -i ios/Runner/GoogleService-Info.plist`.
+   `APPLE_TEAM_ID` is on developer.apple.com → Membership.
+4. Add the variable `IOS_RELEASES` = `true`. Until then, releases build and
+   publish Android only.
+
+**C. Every release**
+
+1. Update the release notes in
+   [distribution/whatsnew/whatsnew-en-US](distribution/whatsnew/whatsnew-en-US)
+   (Google Play's "What's new", at most 500 characters, and the GitHub release
+   text) and commit them.
+2. Tag the commit and push the tag, starting with internal testing:
+   ```bash
+   git tag v1.2.0-internal
+   git push origin v1.2.0-internal
+   ```
+3. Watch the run in the **Actions** tab. It runs the tests first; Android
+   lands on the track the tag names, iOS in TestFlight, and a GitHub release
+   is created (a pre-release for internal and beta).
+4. When the build is good, release it wider with a new tag on the same or a
+   later commit: `v1.2.0-beta` for closed testing, then `v1.2.0` for
+   production. Each run gets its own build number.
+5. For iOS production, open App Store Connect, pick the build on the
+   version page and **Submit for Review**.
+
+**Actions → Release → Run workflow** does the same without a tag: pick the
+channel and, optionally, the version (default: `pubspec.yaml`).
+
+**D. The backend (Firebase)**
+
+Pushing to `master` a change under `functions/`, `firestore.rules`,
+`firestore.indexes.json` or `hosting/` deploys it automatically after the
+tests pass (needs the three "deploy" secrets below). To deploy by hand:
+```bash
+firebase deploy --only firestore:rules --project <project-id>
+firebase deploy --only hosting --project <project-id>
+firebase deploy --only functions --project <project-id>
+```
+Deploy the Firestore rules **before** releasing an app whose plan limits
+changed: the rules are what actually enforce them, and entries past the old
+limit would not sync until they match.
+
+#### Secrets and variables
+
+Settings → Secrets and variables → Actions. Values ending in `_BASE64` are
+the file's contents, base64-encoded.
 
 | Secret | Used by | Value |
 |---|---|---|
-| `ANDROID_KEYSTORE_BASE64` | release | the upload keystore (`.jks`) |
-| `ANDROID_KEYSTORE_PASSWORD` | release | its store password |
-| `ANDROID_KEY_PASSWORD` | release | its key password |
-| `ANDROID_KEY_ALIAS` | release | its alias (`upload`) |
-| `GOOGLE_SERVICES_JSON_BASE64` | release | `android/app/google-services.json` |
-| `FIREBASE_OPTIONS_DART_BASE64` | release | `lib/firebase_options.dart` |
-| `PLAY_SERVICE_ACCOUNT_JSON` | release | key of a service account invited in Play Console → Users and permissions with **Release apps to testing tracks** (and **Release to production** if you release there) |
+| `ANDROID_KEYSTORE_BASE64` | release (Android) | the upload keystore (`.jks`) |
+| `ANDROID_KEYSTORE_PASSWORD` | release (Android) | its store password |
+| `ANDROID_KEY_PASSWORD` | release (Android) | its key password |
+| `ANDROID_KEY_ALIAS` | release (Android) | its alias (`upload`) |
+| `GOOGLE_SERVICES_JSON_BASE64` | release (Android) | `android/app/google-services.json` |
+| `PLAY_SERVICE_ACCOUNT_JSON` | release (Android) | the publishing service account's JSON key (step A1) |
+| `FIREBASE_OPTIONS_DART_BASE64` | release (both) | `lib/firebase_options.dart` |
+| `GOOGLE_SERVICE_INFO_PLIST_BASE64` | release (iOS) | `ios/Runner/GoogleService-Info.plist` |
+| `APPLE_TEAM_ID` | release (iOS) | the 10-character Team ID |
+| `APP_STORE_CONNECT_KEY_ID` | release (iOS) | the API key's Key ID (step B2) |
+| `APP_STORE_CONNECT_ISSUER_ID` | release (iOS) | the Issuer ID (step B2) |
+| `APP_STORE_CONNECT_KEY_P8_BASE64` | release (iOS) | the API key's `.p8` file |
 | `FIREBASE_SERVICE_ACCOUNT_JSON` | deploy | key of a deployer service account in the Firebase project (roles: Firebase Admin, Cloud Functions Admin, Service Account User, Secret Manager Viewer, Artifact Registry Writer, Cloud Build Editor) |
 | `FIREBASE_JSON_BASE64` | deploy | `firebase.json` |
 | `FUNCTIONS_ENV_BASE64` | deploy | `functions/.env.<project-id>` |
 
-The release and deploy jobs run in the `play-store` and
+| Variable | Value |
+|---|---|
+| `IOS_RELEASES` | `true` to build and upload iOS too |
+| `PLAY_RELEASE_STATUS` | `draft` while the app has never been published on Google Play |
+
+iOS signing needs no certificates or profiles in the repository: Xcode signs
+for the App Store with the API key (`-allowProvisioningUpdates`), creating or
+fetching the distribution certificate and profile itself.
+
+The release and deploy jobs run in the `play-store`, `app-store` and
 `firebase-production` environments; add required reviewers to those in
-Settings → Environments if you want to approve each release by hand.
+Settings → Environments to approve each release by hand.
 
 ---
 
