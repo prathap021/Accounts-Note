@@ -15,6 +15,8 @@
 require "fileutils"
 require "tmpdir"
 
+opt_out_usage # no anonymous usage reports to Fastlane
+
 default_platform(:android)
 
 PACKAGE = "com.accountsnote.app".freeze
@@ -41,10 +43,17 @@ end
 platform :android do
   before_all do
     key = ENV["PLAY_JSON_KEY_FILE"].to_s
-    if key.empty? || !File.exist?(File.expand_path(key))
+    if key.empty?
       UI.user_error!(
         "Set PLAY_JSON_KEY_FILE in android/fastlane/.env to the Play " \
         "publishing key's path (see .env.example)."
+      )
+    elsif !File.exist?(File.expand_path(key))
+      UI.user_error!(
+        "No Play publishing key at #{key}. Create it in Google Cloud → IAM " \
+        "→ Service accounts → play-publisher → Keys → Add key → JSON, save " \
+        "it there, and invite the account in Play Console (README, " \
+        "\"Releasing with Fastlane\")."
       )
     end
   end
