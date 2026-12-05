@@ -17,6 +17,10 @@ enum BillingPeriod {
 /// spend it all on expenses, all on income, or any mix. Each plan can be
 /// paid monthly or yearly; the allowance is the same either way.
 ///
+/// Earlier builds also sold Basic (50 a day) and Standard (100 a day). The
+/// server still recognises those products, so an old purchase keeps
+/// working there; the app shows such a profile as Free.
+///
 /// The same numbers live in three places that must agree:
 /// - here, for the app's own check and the plan screen,
 /// - `dailyLimit()` in `firestore.rules`, which is what actually refuses a
@@ -26,9 +30,9 @@ enum BillingPeriod {
 enum SubscriptionPlan {
   // Priced so anyone can use the app: the free allowance covers everyday
   // personal use (most people log a handful of entries a day, and 20 leaves
-  // room to catch up on a missed day), and paid plans are for the people who
-  // log far more, such as a family's shared ledger or a small shop. Yearly
-  // costs about eight months, a saving of over 30%.
+  // room to catch up on a missed day), and the one paid plan is for the
+  // people who log far more, such as a family's shared ledger or a small
+  // shop. $1 a month, or $10 a year: two months free.
   free(
     title: 'Free',
     productId: null,
@@ -41,40 +45,16 @@ enum SubscriptionPlan {
     inrYearlySavingLabel: '₹0',
     dailyLimit: 20,
   ),
-  basic(
-    title: 'Basic',
-    productId: 'accounts_note_basic_monthly',
-    yearlyProductId: 'accounts_note_basic_yearly',
-    priceLabel: '\$0.99',
-    inrPriceLabel: '₹49',
-    yearlyPriceLabel: '\$7.99',
-    inrYearlyPriceLabel: '₹399',
-    yearlySavingLabel: '\$3.89',
-    inrYearlySavingLabel: '₹189',
-    dailyLimit: 50,
-  ),
-  standard(
-    title: 'Standard',
-    productId: 'accounts_note_standard_monthly',
-    yearlyProductId: 'accounts_note_standard_yearly',
-    priceLabel: '\$1.99',
-    inrPriceLabel: '₹99',
-    yearlyPriceLabel: '\$15.99',
-    inrYearlyPriceLabel: '₹799',
-    yearlySavingLabel: '\$7.89',
-    inrYearlySavingLabel: '₹389',
-    dailyLimit: 100,
-  ),
   premium(
     title: 'Premium',
     productId: 'accounts_note_premium_monthly',
     yearlyProductId: 'accounts_note_premium_yearly',
-    priceLabel: '\$2.99',
-    inrPriceLabel: '₹199',
-    yearlyPriceLabel: '\$23.99',
-    inrYearlyPriceLabel: '₹1,499',
-    yearlySavingLabel: '\$11.89',
-    inrYearlySavingLabel: '₹889',
+    priceLabel: '\$1',
+    inrPriceLabel: '₹90',
+    yearlyPriceLabel: '\$10',
+    inrYearlyPriceLabel: '₹900',
+    yearlySavingLabel: '\$2',
+    inrYearlySavingLabel: '₹180',
     dailyLimit: 300,
   );
 
@@ -97,7 +77,7 @@ enum SubscriptionPlan {
   /// Connect. Both stores use the same id. Null for [free].
   final String? productId;
 
-  /// The yearly one, priced at about eight months.
+  /// The yearly one, priced at ten months.
   final String? yearlyProductId;
 
   /// The monthly list price in US dollars. Shown when the store's own
@@ -117,9 +97,9 @@ enum SubscriptionPlan {
   final String yearlySavingLabel;
   final String inrYearlySavingLabel;
 
-  /// The headline saving on the billing switch: every plan's yearly price
-  /// saves over 30% on twelve monthly payments, in rupees and in dollars.
-  static String yearlySaving(String currency) => 'over 30%';
+  /// The headline offer on the billing switch: a year costs ten months, in
+  /// rupees and in dollars.
+  static const yearlyOffer = '2 months free';
 
   /// This plan's yearly saving at list prices, in rupees for INR and
   /// dollars otherwise, until the store's own prices have loaded.
@@ -135,8 +115,8 @@ enum SubscriptionPlan {
 
   int get monthlyLimit => dailyLimit * daysPerMonth;
 
-  /// The three plans that can be bought, cheapest first.
-  static const paid = [basic, standard, premium];
+  /// The plans that can be bought. One: Premium, monthly or yearly.
+  static const paid = [premium];
 
   String? productIdFor(BillingPeriod period) => switch (period) {
     BillingPeriod.monthly => productId,

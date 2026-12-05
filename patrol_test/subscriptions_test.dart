@@ -98,8 +98,8 @@ void main() {
       // The upgrade path, from the prompt to a plan that lets it through.
       await $('See plans').tap();
       await $('PLANS').waitUntilVisible();
-      await $.tapPlanButton(SubscriptionPlan.basic, 'Subscribe');
-      await $("You're on Basic. Thank you!").waitUntilVisible();
+      await $.tapPlanButton(SubscriptionPlan.premium, 'Subscribe');
+      await $("You're on Premium. Thank you!").waitUntilVisible();
       await $.goBack();
 
       await $.addTransaction(
@@ -111,7 +111,7 @@ void main() {
   );
 
   patrolTest(
-    'the plan screen shows every plan, the current status and today\'s use',
+    'the plan screen shows the plan, the current status and today\'s use',
     ($) async {
       final (backend, _) = await launchSignedIn(
         $,
@@ -125,16 +125,14 @@ void main() {
       expect($('7 of 20'), findsOneWidget);
       expect($('2 income · 5 expense'), findsOneWidget);
 
-      for (final (p, price, limit) in [
-        (SubscriptionPlan.basic, '\$0.99', '1,500'),
-        (SubscriptionPlan.standard, '\$1.99', '3,000'),
-        (SubscriptionPlan.premium, '\$2.99', '9,000'),
-      ]) {
-        await $.reveal($.plan(p), scrollIn: find.byType(Scrollable).first);
-        expect($.plan(p).$(price), findsOneWidget);
-        expect($.plan(p).$('$limit transactions a month'), findsOneWidget);
-        expect($.plan(p).$('Income or expense, in any mix'), findsOneWidget);
-      }
+      // One paid plan: \$1 a month.
+      final p = SubscriptionPlan.premium;
+      await $.reveal($.plan(p), scrollIn: find.byType(Scrollable).first);
+      expect($.plan(p).$('\$1.00'), findsOneWidget);
+      expect($.plan(p).$('9,000 transactions a month'), findsOneWidget);
+      expect($.plan(p).$('Income or expense, in any mix'), findsOneWidget);
+      expect($(const Key('plan-basic')), findsNothing);
+      expect($(const Key('plan-standard')), findsNothing);
 
       await $.tapPlanButton(SubscriptionPlan.premium, 'Subscribe');
       await $("You're on Premium. Thank you!").waitUntilVisible();
@@ -155,30 +153,35 @@ void main() {
     },
   );
 
-  patrolTest('upgrading replaces the current plan in the store', ($) async {
+  patrolTest('switching to yearly replaces the monthly plan in the store', (
+    $,
+  ) async {
     final (backend, _) = await launchSignedIn(
       $,
       seed: (backend, user) async {
-        await backend.subscriptions.grant(user.uid, SubscriptionPlan.basic);
-        backend.store.own(SubscriptionPlan.basic);
+        await backend.subscriptions.grant(user.uid, SubscriptionPlan.premium);
+        backend.store.own(SubscriptionPlan.premium);
       },
     );
 
     await $.openPlans();
     await $.reveal(
-      $.plan(SubscriptionPlan.basic).$('Current plan'),
+      $.plan(SubscriptionPlan.premium).$('Current plan'),
       scrollIn: find.byType(Scrollable).first,
     );
-    await $.tapPlanButton(SubscriptionPlan.standard, 'Upgrade');
-    await $("You're on Standard. Thank you!").waitUntilVisible();
+    await $.scrollPlansToTop();
+    await $('Yearly · 2 months free').tap();
+    await $.tapPlanButton(SubscriptionPlan.premium, 'Switch to yearly');
+    await $("You're on Premium. Thank you!").waitUntilVisible();
 
+    expect(backend.store.bought, ['accounts_note_premium_yearly']);
     expect(
       backend.store.replaced.single?.productId,
-      'accounts_note_basic_monthly',
-      reason: 'Google Play switches plans in place',
+      'accounts_note_premium_monthly',
+      reason: 'Google Play switches the plan in place',
     );
     await $.reveal(
-      $.plan(SubscriptionPlan.standard).$('Current plan'),
+      $.plan(SubscriptionPlan.premium).$('Current plan'),
       scrollIn: find.byType(Scrollable).first,
     );
   });
@@ -187,7 +190,7 @@ void main() {
     final (backend, _) = await launchSignedIn(
       $,
       seed: (backend, user) async =>
-          backend.store.own(SubscriptionPlan.standard),
+          backend.store.own(SubscriptionPlan.premium),
     );
 
     await $.openPlans();
@@ -199,10 +202,10 @@ void main() {
     await $('Subscription restored.').waitUntilVisible();
     expect(
       backend.subscriptions.verified.single.productId,
-      'accounts_note_standard_monthly',
+      'accounts_note_premium_monthly',
     );
     await $.scrollPlansToTop();
-    expect($('Standard'), findsWidgets);
+    expect($('Premium'), findsWidgets);
     expect($(RegExp(r'^Renews on ')), findsOneWidget);
   });
 
@@ -214,7 +217,7 @@ void main() {
         seed: (backend, user) async {
           await backend.subscriptions.grant(
             user.uid,
-            SubscriptionPlan.standard,
+            SubscriptionPlan.premium,
             status: 'canceled',
             autoRenewing: false,
           );
@@ -230,37 +233,30 @@ void main() {
       );
 
       await $.openPlans();
-      expect($(RegExp(r'^Cancelled · Standard until ')), findsOneWidget);
-      expect($('21 of 100'), findsOneWidget);
+      expect($(RegExp(r'^Cancelled · Premium until ')), findsOneWidget);
+      expect($('21 of 300'), findsOneWidget);
     },
   );
 
-  patrolTest('a plan can be bought yearly, for over 30% less', (
-    $,
-  ) async {
+  patrolTest('the plan can be bought yearly, two months free', ($) async {
     final (backend, _) = await launchSignedIn($);
     await $.openPlans();
 
-    await $(RegExp(r'^Yearly · save')).tap();
-    for (final (p, price, saving) in [
-      (SubscriptionPlan.basic, '\$7.99', '\$3.89'),
-      (SubscriptionPlan.standard, '\$15.99', '\$7.89'),
-      (SubscriptionPlan.premium, '\$23.99', '\$11.89'),
-    ]) {
-      await $.reveal($.plan(p), scrollIn: find.byType(Scrollable).first);
-      expect($.plan(p).$(price), findsOneWidget);
-      expect($.plan(p).$(' / year'), findsOneWidget);
-      expect($.plan(p).$('Save $saving a year'), findsOneWidget);
-    }
+    await $('Yearly · 2 months free').tap();
+    final p = SubscriptionPlan.premium;
+    await $.reveal($.plan(p), scrollIn: find.byType(Scrollable).first);
+    expect($.plan(p).$('\$10.00'), findsOneWidget);
+    expect($.plan(p).$(' / year'), findsOneWidget);
+    expect($.plan(p).$('Save \$2.00 a year'), findsOneWidget);
 
-    await $.tapPlanButton(SubscriptionPlan.standard, 'Subscribe');
-    await $("You're on Standard. Thank you!").waitUntilVisible();
-    expect(backend.store.bought, ['accounts_note_standard_yearly']);
+    await $.tapPlanButton(p, 'Subscribe');
+    await $("You're on Premium. Thank you!").waitUntilVisible();
+    expect(backend.store.bought, ['accounts_note_premium_yearly']);
 
     await $.scrollPlansToTop();
     await $('Monthly').tap();
     await $.reveal(
-      $.plan(SubscriptionPlan.standard).$('Switch to monthly'),
+      $.plan(p).$('Switch to monthly'),
       scrollIn: find.byType(Scrollable).first,
     );
   });

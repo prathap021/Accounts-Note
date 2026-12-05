@@ -49,10 +49,9 @@ screenshots) live in [store/](store/).
   filter sheet as you tap
 - **Categories**: default seeded categories + custom icon/color categories
 - **Subscriptions**: free accounts can add 20 transactions a day, income and
-  expense in any mix. Three plans raise that: Basic 50 a day (1,500 a month),
-  Standard 100 (3,000) and Premium 300 (9,000), paid monthly (₹49 / ₹99 /
-  ₹199 in India, $0.99 / $1.99 / $2.99 elsewhere) or yearly for about eight
-  months (a saving of over 30%). Bought through Google Play Billing
+  expense in any mix. One paid plan, Premium, raises that to 300 a day
+  (9,000 a month) for $1 a month or $10 a year (two months free; ₹90 /
+  ₹900 in India). Bought through Google Play Billing
   or the App Store, verified by Cloud Functions, and enforced by the
   Firestore rules, so a modified app cannot get round the limits
 - **Accounts, cards and transfers**: cash, bank, UPI and wallet accounts
@@ -196,22 +195,21 @@ firebase deploy --only firestore:rules,firestore:indexes
 
 ### 4. Subscriptions (in-app purchases)
 
-Each plan is an auto-renewing subscription, monthly or yearly, with these
-product ids, the same in both stores (they are defined in
+The paid plan is an auto-renewing subscription, monthly or yearly, with
+these product ids, the same in both stores (they are defined in
 `lib/models/subscription_plan.dart`, `firestore.rules` and
 `functions/src/subscriptions.ts`, which must agree). The limit is one
 allowance per day for income and expense together:
 
 | Plan | Product id | India | Elsewhere | Transactions a day (a month) |
 |---|---|---:|---:|---:|
-| Basic | `accounts_note_basic_monthly` | ₹49 | $0.99 | 50 (1,500) |
-| | `accounts_note_basic_yearly` | ₹399 | $7.99 | |
-| Standard | `accounts_note_standard_monthly` | ₹99 | $1.99 | 100 (3,000) |
-| | `accounts_note_standard_yearly` | ₹799 | $15.99 | |
-| Premium | `accounts_note_premium_monthly` | ₹199 | $2.99 | 300 (9,000) |
-| | `accounts_note_premium_yearly` | ₹1,499 | $23.99 | |
+| Premium | `accounts_note_premium_monthly` | ₹90 | $1 | 300 (9,000) |
+| | `accounts_note_premium_yearly` | ₹900 | $10 | |
 
-Yearly costs about eight months (over 30% off). Free accounts get 20 a day. The app
+A year costs ten months (two months free). Free accounts get 20 a day.
+Earlier builds also sold Basic (50 a day) and Standard (100 a day); those
+products stay in Play Console with their base plans deactivated, and the
+server still recognises them, so an old purchase keeps working. The app
 shows the store's own price for the buyer's country, so set the prices
 there: in Play Console the India price and the USD base price that Play
 converts for other countries (likewise per storefront in App Store
@@ -221,14 +219,18 @@ accounts in INR, dollars otherwise.
 
 **Google Play**
 
-1. In Play Console → Monetize → Subscriptions, create the six products:
-   each monthly one with a monthly auto-renewing base plan, each yearly one
-   with a yearly base plan. Activate the base plans.
-2. Give the Cloud Functions service account
-   (`PROJECT_ID@appspot.gserviceaccount.com`) access in Play Console → Users
-   and permissions, with "View financial data" and "Manage orders and
-   subscriptions". The functions use it to read purchases; no key file is
-   needed.
+1. In Play Console → Monetize → Subscriptions, create the two products:
+   `accounts_note_premium_monthly` with a monthly auto-renewing base plan
+   (`monthly`), `accounts_note_premium_yearly` with a yearly one (`yearly`).
+   Activate the base plans.
+2. Give the service account the Cloud Functions run as access in Play
+   Console → Users and permissions, with "View financial data" and "Manage
+   orders and subscriptions". It is `FUNCTIONS_SERVICE_ACCOUNT` in
+   `functions/.env.PROJECT_ID` when set (this project uses
+   `firebase-adminsdk-fbsvc@PROJECT_ID.iam.gserviceaccount.com`), otherwise
+   `PROJECT_ID@appspot.gserviceaccount.com`. The functions use it to read
+   purchases; no key file is needed. Without it, a purchase goes through in
+   Play but the plan never switches on.
 3. Real-time notifications: Play Console → Monetize → Monetization setup →
    topic `projects/PROJECT_ID/topics/play-billing-notifications`. Grant
    `google-play-developer-notifications@system.gserviceaccount.com` the Pub/Sub
@@ -236,10 +238,9 @@ accounts in INR, dollars otherwise.
 
 **App Store**
 
-1. In App Store Connect, create one subscription group with the six
-   products, ordered Premium, Standard, Basic (highest first; within a plan,
-   yearly above monthly), so moving between them is treated as an upgrade or
-   downgrade.
+1. In App Store Connect, create one subscription group with the two
+   products, yearly above monthly, so moving from monthly to yearly is
+   treated as an upgrade.
 2. Create an In-App Purchase key (Users and Access → Integrations) and set:
 
 ```bash

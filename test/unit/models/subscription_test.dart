@@ -9,27 +9,28 @@ void main() {
   final now = DateTime(2026, 11, 7, 12);
 
   group('SubscriptionPlan', () {
-    test('daily limits match the published plans', () {
+    test('one paid plan: \$1 a month or \$10 a year', () {
+      expect(SubscriptionPlan.values, [
+        SubscriptionPlan.free,
+        SubscriptionPlan.premium,
+      ]);
+      expect(SubscriptionPlan.paid, [SubscriptionPlan.premium]);
       final table = {
         for (final p in SubscriptionPlan.values)
-          p: (p.priceLabel, p.dailyLimit),
+          p: (p.priceLabel, p.yearlyPriceLabel, p.dailyLimit),
       };
       expect(table, {
-        SubscriptionPlan.free: ('\$0', 20),
-        SubscriptionPlan.basic: ('\$0.99', 50),
-        SubscriptionPlan.standard: ('\$1.99', 100),
-        SubscriptionPlan.premium: ('\$2.99', 300),
+        SubscriptionPlan.free: ('\$0', '\$0', 20),
+        SubscriptionPlan.premium: ('\$1', '\$10', 300),
       });
       expect(
         [for (final p in SubscriptionPlan.values) p.inrPriceLabel],
-        ['₹0', '₹49', '₹99', '₹199'],
+        ['₹0', '₹90'],
       );
     });
 
     test('plans are shown as a month of the daily cap', () {
       expect(SubscriptionPlan.free.monthlyLimit, 600);
-      expect(SubscriptionPlan.basic.monthlyLimit, 1500);
-      expect(SubscriptionPlan.standard.monthlyLimit, 3000);
       expect(SubscriptionPlan.premium.monthlyLimit, 9000);
     });
 
@@ -38,74 +39,64 @@ void main() {
           reason: 'a handful a day, with room to catch up a missed day');
     });
 
-    test('store product ids map back to their plans', () {
+    test('store product ids map back to the plan', () {
       expect(SubscriptionPlan.productIds, {
-        'accounts_note_basic_monthly',
-        'accounts_note_standard_monthly',
         'accounts_note_premium_monthly',
-        'accounts_note_basic_yearly',
-        'accounts_note_standard_yearly',
         'accounts_note_premium_yearly',
       });
-      for (final p in SubscriptionPlan.paid) {
-        expect(SubscriptionPlan.fromProductId(p.productId), p);
-        expect(SubscriptionPlan.fromProductId(p.yearlyProductId), p);
-        expect(SubscriptionPlan.periodOf(p.productId), BillingPeriod.monthly);
-        expect(
-          SubscriptionPlan.periodOf(p.yearlyProductId),
-          BillingPeriod.yearly,
-        );
-      }
+      final p = SubscriptionPlan.premium;
+      expect(SubscriptionPlan.fromProductId(p.productId), p);
+      expect(SubscriptionPlan.fromProductId(p.yearlyProductId), p);
+      expect(SubscriptionPlan.periodOf(p.productId), BillingPeriod.monthly);
+      expect(SubscriptionPlan.periodOf(p.yearlyProductId), BillingPeriod.yearly);
       expect(SubscriptionPlan.fromProductId('something_else'), isNull);
+      expect(
+        SubscriptionPlan.fromProductId('accounts_note_basic_monthly'),
+        isNull,
+        reason: 'Basic and Standard are no longer sold',
+      );
     });
 
-    test('a year costs about eight months, a saving of over 30%', () {
+    test('a year costs ten months: two months free', () {
       double amount(String label) =>
           double.parse(label.replaceAll(RegExp(r'[^0-9.]'), ''));
-      for (final (plan, usd, inr, usdSave, inrSave) in [
-        (SubscriptionPlan.basic, '\$7.99', '₹399', '\$3.89', '₹189'),
-        (SubscriptionPlan.standard, '\$15.99', '₹799', '\$7.89', '₹389'),
-        (SubscriptionPlan.premium, '\$23.99', '₹1,499', '\$11.89', '₹889'),
-      ]) {
-        expect(plan.listPrice('USD', BillingPeriod.yearly), usd);
-        expect(plan.listPrice('INR', BillingPeriod.yearly), inr);
-        expect(plan.listYearlySaving('USD'), usdSave);
-        expect(plan.listYearlySaving('INR'), inrSave);
-
-        // The stated saving is exactly twelve months less the year, and
-        // over 30% of it, in both currencies.
-        for (final c in ['USD', 'INR']) {
-          final monthly12 = amount(plan.listPrice(c)) * 12;
-          final yearly = amount(plan.listPrice(c, BillingPeriod.yearly));
-          expect(amount(plan.listYearlySaving(c)),
-              closeTo(monthly12 - yearly, 0.001), reason: '$plan $c');
-          expect((monthly12 - yearly) / monthly12, greaterThan(0.30),
-              reason: '$plan $c');
-        }
+      final plan = SubscriptionPlan.premium;
+      expect(plan.listPrice('USD', BillingPeriod.yearly), '\$10');
+      expect(plan.listPrice('INR', BillingPeriod.yearly), '₹900');
+      expect(plan.listYearlySaving('USD'), '\$2');
+      expect(plan.listYearlySaving('INR'), '₹180');
+      for (final c in ['USD', 'INR']) {
+        final monthly = amount(plan.listPrice(c));
+        final yearly = amount(plan.listPrice(c, BillingPeriod.yearly));
+        expect(yearly, closeTo(monthly * 10, 0.001), reason: c);
+        expect(amount(plan.listYearlySaving(c)),
+            closeTo(monthly * 12 - yearly, 0.001), reason: c);
       }
-      expect(SubscriptionPlan.yearlySaving('INR'), 'over 30%');
+      expect(SubscriptionPlan.yearlyOffer, '2 months free');
     });
 
-    test('plans are ordered cheapest first', () {
+    test('the paid plan is higher than free', () {
       expect(
-        SubscriptionPlan.premium.isHigherThan(SubscriptionPlan.basic),
+        SubscriptionPlan.premium.isHigherThan(SubscriptionPlan.free),
         isTrue,
       );
       expect(
-        SubscriptionPlan.basic.isHigherThan(SubscriptionPlan.standard),
+        SubscriptionPlan.free.isHigherThan(SubscriptionPlan.premium),
         isFalse,
       );
-      expect(
-        SubscriptionPlan.basic.isHigherThan(SubscriptionPlan.free),
-        isTrue,
-      );
+    });
+
+    test('an old Basic or Standard profile reads as Free in the app', () {
+      expect(SubscriptionPlan.fromName('basic'), SubscriptionPlan.free);
+      expect(SubscriptionPlan.fromName('standard'), SubscriptionPlan.free);
+      expect(SubscriptionPlan.fromName('premium'), SubscriptionPlan.premium);
     });
   });
 
   group('SubscriptionStatus.effectivePlan', () {
     SubscriptionStatus status(SubscriptionState state, {int days = 10}) =>
         SubscriptionStatus(
-          plan: SubscriptionPlan.standard,
+          plan: SubscriptionPlan.premium,
           state: state,
           expiresAt: now.add(Duration(days: days)),
           autoRenewing: state == SubscriptionState.active,
@@ -120,7 +111,7 @@ void main() {
       ]) {
         expect(
           status(s).effectivePlan(now),
-          SubscriptionPlan.standard,
+          SubscriptionPlan.premium,
           reason: s.name,
         );
       }

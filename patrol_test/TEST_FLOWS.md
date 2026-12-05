@@ -628,61 +628,61 @@ rules that enforce the limits on the server are tested separately, in
 | 1 | Add an expense: ₹450, Food | "Transaction added". That was the 20th, the last one free |
 | 2 | Tap **Add** → **Income** | "Daily limit reached", "You've added 20 of 20 entries today (income and expense together) on the Free plan. Upgrade for up to 300 a day…". The form does not open |
 | 3 | **Not now** → **Add** → **Expense** | "Daily limit reached" again: one allowance for both types |
-| 4 | **See plans** → **Subscribe** on Basic | "You're on Basic. Thank you!" |
-| 5 | Back, add an expense: ₹120, Transport | "Transaction added": Basic allows 50 a day |
+| 4 | **See plans** → **Subscribe** on Premium | "You're on Premium. Thank you!" |
+| 5 | Back, add an expense: ₹120, Transport | "Transaction added": Premium allows 300 a day |
 
 ### SUB-02 · Plans, status and today's use
 
-`subscriptions_test.dart` › _the plan screen shows every plan, the current status and today's use_
+`subscriptions_test.dart` › _the plan screen shows the plan, the current status and today's use_
 **Starts from:** Free plan, 2 income and 5 expenses counted today.
 
 | # | Step | Expected |
 |---|---|---|
 | 1 | Settings → the plan on the profile card | "Free", "No subscription", today "7 of 20", "2 income · 5 expense" |
-| 2 | Scroll through the plans | Basic $0.99, Standard $1.99, Premium $2.99, each with its transactions a month (1,500, 3,000, 9,000), "Income or expense, in any mix" |
+| 2 | Scroll to the plan | One plan, Premium: $1.00 a month, "9,000 transactions a month", "Income or expense, in any mix". No Basic or Standard |
 | 3 | **Subscribe** on Premium | "You're on Premium. Thank you!". _(store)_ one purchase, acknowledged once verified |
 | 4 | Back to the top | "Renews on …", today "7 of 300" |
 | 5 | Back to Settings | The profile card reads "Premium plan", "9,000 entries a month" |
 
-### SUB-03 · Upgrade a plan
+### SUB-03 · Monthly to yearly
 
-`subscriptions_test.dart` › _upgrading replaces the current plan in the store_
-**Starts from:** on Basic, bought on this device.
+`subscriptions_test.dart` › _switching to yearly replaces the monthly plan in the store_
+**Starts from:** on Premium monthly, bought on this device.
 
 | # | Step | Expected |
 |---|---|---|
-| 1 | Settings → the plan on the profile card | Basic shows "Current plan" |
-| 2 | **Upgrade** on Standard | "You're on Standard. Thank you!". _(store)_ the purchase replaced the Basic subscription, as Google Play needs to switch plans in place |
+| 1 | Settings → the plan on the profile card | Premium shows "Current plan" |
+| 2 | **Yearly · 2 months free** → **Switch to yearly** | "You're on Premium. Thank you!". _(store)_ the yearly purchase replaced the monthly subscription, as Google Play needs to switch plans in place |
 
 ### SUB-04 · Restore after a reinstall
 
 `subscriptions_test.dart` › _restore brings back a subscription after a reinstall_
-**Starts from:** Free on the profile, but the store account holds a Standard subscription.
+**Starts from:** Free on the profile, but the store account holds a Premium subscription.
 
 | # | Step | Expected |
 |---|---|---|
 | 1 | Settings → the plan on the profile card | "Free" |
-| 2 | **Restore purchases** | "Subscription restored.", then Standard with "Renews on …". _(cloud)_ the Standard purchase was verified |
+| 2 | **Restore purchases** | "Subscription restored.", then Premium with "Renews on …". _(cloud)_ the Premium purchase was verified |
 
 ### SUB-05 · Cancelled plan keeps its limits until it ends
 
 `subscriptions_test.dart` › _a cancelled subscription keeps its limits until the month is up_
-**Starts from:** Standard, cancelled but paid for 30 more days; 20 expenses counted today.
+**Starts from:** Premium, cancelled but paid for 30 more days; 20 expenses counted today.
 
 | # | Step | Expected |
 |---|---|---|
-| 1 | Add an expense: ₹99, Food | "Transaction added": past the free 20, still within Standard's 100 |
-| 2 | Settings → the plan on the profile card | "Cancelled · Standard until …", today "21 of 100" |
+| 1 | Add an expense: ₹99, Food | "Transaction added": past the free 20, still within Premium's 300 |
+| 2 | Settings → the plan on the profile card | "Cancelled · Premium until …", today "21 of 300" |
 
-### SUB-06 · Yearly plans
+### SUB-06 · Yearly plan
 
-`subscriptions_test.dart` › _a plan can be bought yearly, for over 30% less_
+`subscriptions_test.dart` › _the plan can be bought yearly, two months free_
 
 | # | Step | Expected |
 |---|---|---|
-| 1 | Settings → the plan on the profile card → **Yearly · save over 30%** | Basic $7.99, Standard $15.99, Premium $23.99 " / year", saving $3.89, $7.89 and $11.89 a year |
-| 2 | **Subscribe** on Standard | "You're on Standard. Thank you!". _(store)_ the yearly product was bought |
-| 3 | Switch to **Monthly** | Standard offers "Switch to monthly" rather than a new purchase |
+| 1 | Settings → the plan on the profile card → **Yearly · 2 months free** | Premium $10.00 " / year", "Save $2.00 a year" |
+| 2 | **Subscribe** | "You're on Premium. Thank you!". _(store)_ the yearly product was bought |
+| 3 | Switch to **Monthly** | Premium offers "Switch to monthly" rather than a new purchase |
 
 ---
 

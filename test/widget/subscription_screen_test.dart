@@ -79,28 +79,28 @@ void main() {
     matching: finder,
   );
 
-  testWidgets('lists the three monthly plans with their prices and limits', (
+  testWidgets('shows the one paid plan with its price and limits', (
     tester,
   ) async {
     await pumpScreen(tester);
 
-    for (final (plan, price, limit) in [
-      (SubscriptionPlan.basic, '\$0.99', '1,500'),
-      (SubscriptionPlan.standard, '\$1.99', '3,000'),
-      (SubscriptionPlan.premium, '\$2.99', '9,000'),
-    ]) {
-      expect(inPlan(plan, find.text(plan.title)), findsOneWidget);
-      expect(inPlan(plan, find.text(price)), findsOneWidget);
-      expect(
-        inPlan(plan, find.text('$limit transactions a month')),
-        findsOneWidget,
-      );
-      expect(
-        inPlan(plan, find.text('Income or expense, in any mix')),
-        findsOneWidget,
-      );
-      expect(inPlan(plan, find.text('Subscribe')), findsOneWidget);
-    }
+    final plan = SubscriptionPlan.premium;
+    expect(find.byKey(const Key('plan-basic')), findsNothing);
+    expect(find.byKey(const Key('plan-standard')), findsNothing);
+    expect(inPlan(plan, find.text('Premium')), findsOneWidget);
+    expect(inPlan(plan, find.text('\$1.00')), findsOneWidget);
+    expect(inPlan(plan, find.text(' / month')), findsOneWidget);
+    expect(
+      inPlan(plan, find.text('9,000 transactions a month')),
+      findsOneWidget,
+    );
+    expect(inPlan(plan, find.text('Up to 300 a day')), findsOneWidget);
+    expect(
+      inPlan(plan, find.text('Income or expense, in any mix')),
+      findsOneWidget,
+    );
+    expect(inPlan(plan, find.text('Subscribe')), findsOneWidget);
+    expect(find.text('Most popular'), findsNothing);
     expect(find.text('Restore purchases'), findsOneWidget);
   });
 
@@ -125,60 +125,42 @@ void main() {
   ) async {
     await pumpScreen(tester);
 
-    await tester.tap(inPlan(SubscriptionPlan.standard, find.text('Subscribe')));
+    await tester.tap(inPlan(SubscriptionPlan.premium, find.text('Subscribe')));
     await tester.pumpAndSettle();
 
     expect(backend.verified, hasLength(1));
+    expect(store.bought, ['accounts_note_premium_monthly']);
     expect(find.textContaining('Renews on'), findsOneWidget);
     expect(
-      inPlan(SubscriptionPlan.standard, find.text('Current plan')),
+      inPlan(SubscriptionPlan.premium, find.text('Current plan')),
       findsOneWidget,
     );
-    expect(
-      inPlan(SubscriptionPlan.premium, find.text('Upgrade')),
-      findsOneWidget,
-    );
-    expect(
-      inPlan(SubscriptionPlan.basic, find.text('Switch to Basic')),
-      findsOneWidget,
-    );
-    expect(find.text('0 of 100'), findsOneWidget);
-    expect(find.text("You're on Standard. Thank you!"), findsOneWidget);
+    expect(find.text('0 of 300'), findsOneWidget);
+    expect(find.text("You're on Premium. Thank you!"), findsOneWidget);
     expect(find.text('Manage or cancel'), findsOneWidget);
   });
 
-  testWidgets('the yearly toggle shows yearly prices and the saving', (
+  testWidgets('the yearly toggle shows the yearly price and the saving', (
     tester,
   ) async {
     await pumpScreen(tester);
-    await tester.tap(find.textContaining('Yearly · save'));
+    await tester.tap(find.text('Yearly · 2 months free'));
     await tester.pumpAndSettle();
 
-    for (final (plan, price, saving) in [
-      (SubscriptionPlan.basic, '\$7.99', '\$3.89'),
-      (SubscriptionPlan.standard, '\$15.99', '\$7.89'),
-      (SubscriptionPlan.premium, '\$23.99', '\$11.89'),
-    ]) {
-      expect(inPlan(plan, find.text(price)), findsOneWidget);
-      expect(inPlan(plan, find.text(' / year')), findsOneWidget);
-      expect(inPlan(plan, find.text('Save $saving a year')), findsOneWidget);
-    }
+    final plan = SubscriptionPlan.premium;
+    expect(inPlan(plan, find.text('\$10.00')), findsOneWidget);
+    expect(inPlan(plan, find.text(' / year')), findsOneWidget);
+    expect(inPlan(plan, find.text('Save \$2.00 a year')), findsOneWidget);
 
-    await tester.tap(inPlan(SubscriptionPlan.basic, find.text('Subscribe')));
+    await tester.tap(inPlan(plan, find.text('Subscribe')));
     await tester.pumpAndSettle();
-    expect(store.bought, ['accounts_note_basic_yearly']);
-    expect(
-      inPlan(SubscriptionPlan.basic, find.text('Current plan')),
-      findsOneWidget,
-    );
+    expect(store.bought, ['accounts_note_premium_yearly']);
+    expect(inPlan(plan, find.text('Current plan')), findsOneWidget);
 
     // The same plan, monthly, is now a switch rather than a new purchase.
     await tester.tap(find.text('Monthly'));
     await tester.pumpAndSettle();
-    expect(
-      inPlan(SubscriptionPlan.basic, find.text('Switch to monthly')),
-      findsOneWidget,
-    );
+    expect(inPlan(plan, find.text('Switch to monthly')), findsOneWidget);
   });
 
   testWidgets('a cancelled plan shows when access ends', (tester) async {
@@ -205,8 +187,8 @@ void main() {
       find.textContaining('Purchases are not available on this device'),
       findsOneWidget,
     );
-    // List prices still shown, so the plans can be compared.
-    expect(inPlan(SubscriptionPlan.basic, find.text('\$0.99')), findsOneWidget);
+    // The list price is still shown.
+    expect(inPlan(SubscriptionPlan.premium, find.text('\$1')), findsOneWidget);
   });
 
   testWidgets('an INR user sees rupee list prices until the store answers', (
@@ -216,16 +198,11 @@ void main() {
     await prefs.setString('app_currency', 'INR');
     await pumpScreen(tester);
 
-    expect(inPlan(SubscriptionPlan.basic, find.text('₹49')), findsOneWidget);
-    expect(
-      inPlan(SubscriptionPlan.standard, find.text('₹99')),
-      findsOneWidget,
-    );
-    expect(inPlan(SubscriptionPlan.premium, find.text('₹199')), findsOneWidget);
+    expect(inPlan(SubscriptionPlan.premium, find.text('₹90')), findsOneWidget);
   });
 
   testWidgets('restore reports what it found', (tester) async {
-    store.own(SubscriptionPlan.basic);
+    store.own(SubscriptionPlan.premium);
     await pumpScreen(tester);
 
     await tester.tap(find.text('Restore purchases'));
@@ -233,7 +210,7 @@ void main() {
 
     expect(find.text('Subscription restored.'), findsOneWidget);
     expect(
-      inPlan(SubscriptionPlan.basic, find.text('Current plan')),
+      inPlan(SubscriptionPlan.premium, find.text('Current plan')),
       findsOneWidget,
     );
   });

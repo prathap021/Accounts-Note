@@ -96,14 +96,14 @@ void main() {
     });
 
     test('a paid plan raises the limit', () async {
-      await backend.grant(uid, SubscriptionPlan.basic);
+      await backend.grant(uid, SubscriptionPlan.premium);
       await setUsage(income: 20);
       await settle();
       expect(await check(TransactionType.income), isNull);
-      await setUsage(income: 25, expense: 25);
+      await setUsage(income: 150, expense: 150);
       final blocked = await check(TransactionType.income);
-      expect(blocked?.plan, SubscriptionPlan.basic);
-      expect(blocked?.limit, 50);
+      expect(blocked?.plan, SubscriptionPlan.premium);
+      expect(blocked?.limit, 300);
     });
 
     test('an expired plan is back on the free limit', () async {
@@ -141,39 +141,31 @@ void main() {
       return container.read(subscriptionControllerProvider.notifier);
     }
 
-    test('loads the store prices for all three plans', () async {
+    test('loads the store prices for the paid plan', () async {
       await start();
       final ui = container.read(subscriptionControllerProvider);
       expect(ui.storeAvailable, isTrue);
-      expect(ui.priceFor(SubscriptionPlan.standard), '\$1.99');
+      expect(ui.priceFor(SubscriptionPlan.premium), '\$1.00');
+      expect(
+        ui.priceFor(SubscriptionPlan.premium, period: BillingPeriod.yearly),
+        '\$10.00',
+      );
     });
 
     test('a purchase is verified, then confirmed to the store', () async {
       final controller = await start();
-      await controller.buy(SubscriptionPlan.standard);
+      await controller.buy(SubscriptionPlan.premium);
       await settle();
 
-      expect(store.bought, ['accounts_note_standard_monthly']);
+      expect(store.bought, ['accounts_note_premium_monthly']);
       expect(backend.verified, hasLength(1));
       expect(
         store.completed,
         hasLength(1),
         reason: 'acknowledged only after the backend verified it',
       );
-      expect(container.read(currentPlanProvider), SubscriptionPlan.standard);
-      expect(container.read(subscriptionControllerProvider).purchasing, isNull);
-    });
-
-    test('upgrading hands the store the plan being replaced', () async {
-      final controller = await start();
-      await controller.buy(SubscriptionPlan.basic);
-      await settle();
-      await controller.buy(SubscriptionPlan.premium);
-      await settle();
-
-      expect(store.replaced.first, isNull);
-      expect(store.replaced.last?.productId, 'accounts_note_basic_monthly');
       expect(container.read(currentPlanProvider), SubscriptionPlan.premium);
+      expect(container.read(subscriptionControllerProvider).purchasing, isNull);
     });
 
     test('the yearly toggle buys the yearly product', () async {
@@ -182,38 +174,52 @@ void main() {
       expect(
         container
             .read(subscriptionControllerProvider)
-            .priceFor(SubscriptionPlan.standard),
-        '\$15.99',
+            .priceFor(SubscriptionPlan.premium),
+        '\$10.00',
       );
       expect(
         container
             .read(subscriptionControllerProvider)
-            .yearlySavingFor(SubscriptionPlan.standard),
-        '\$7.89',
-        reason: 'worked out from the store prices: 12 × \$1.99 − \$15.99',
+            .yearlySavingFor(SubscriptionPlan.premium),
+        '\$2.00',
+        reason: 'worked out from the store prices: 12 × \$1 − \$10',
       );
-      await controller.buy(SubscriptionPlan.standard);
+      await controller.buy(SubscriptionPlan.premium);
       await settle();
 
-      expect(store.bought, ['accounts_note_standard_yearly']);
-      expect(container.read(currentPlanProvider), SubscriptionPlan.standard);
+      expect(store.bought, ['accounts_note_premium_yearly']);
+      expect(container.read(currentPlanProvider), SubscriptionPlan.premium);
     });
 
     test(
       'monthly to yearly on the same plan replaces it as an upgrade',
       () async {
         final controller = await start();
-        await controller.buy(SubscriptionPlan.basic);
+        await controller.buy(SubscriptionPlan.premium);
         await settle();
         controller.selectPeriod(BillingPeriod.yearly);
-        await controller.buy(SubscriptionPlan.basic);
+        await controller.buy(SubscriptionPlan.premium);
         await settle();
 
-        expect(store.bought.last, 'accounts_note_basic_yearly');
-        expect(store.replaced.last?.productId, 'accounts_note_basic_monthly');
+        expect(store.bought.last, 'accounts_note_premium_yearly');
+        expect(store.replaced.last?.productId, 'accounts_note_premium_monthly');
         expect(store.upgrades.last, isTrue);
       },
     );
+
+    test('yearly back to monthly is not an upgrade', () async {
+      final controller = await start();
+      controller.selectPeriod(BillingPeriod.yearly);
+      await controller.buy(SubscriptionPlan.premium);
+      await settle();
+      controller.selectPeriod(BillingPeriod.monthly);
+      await controller.buy(SubscriptionPlan.premium);
+      await settle();
+
+      expect(store.bought.last, 'accounts_note_premium_monthly');
+      expect(store.replaced.last?.productId, 'accounts_note_premium_yearly');
+      expect(store.upgrades.last, isFalse);
+    });
 
     test('a yearly subscriber sees the yearly prices first', () async {
       await backend.grant(uid, SubscriptionPlan.premium);
@@ -231,7 +237,7 @@ void main() {
     test('a cancelled purchase changes nothing', () async {
       store.nextOutcome = StorePurchaseStatus.canceled;
       final controller = await start();
-      await controller.buy(SubscriptionPlan.basic);
+      await controller.buy(SubscriptionPlan.premium);
       await settle();
 
       expect(backend.verified, isEmpty);
@@ -240,14 +246,14 @@ void main() {
     });
 
     test('"already subscribed" from the store grants the owned plan', () async {
-      store.own(SubscriptionPlan.basic);
+      store.own(SubscriptionPlan.premium);
       store.failWithoutProduct = true;
       final controller = await start();
-      await controller.buy(SubscriptionPlan.basic);
+      await controller.buy(SubscriptionPlan.premium);
       await settle();
 
       expect(backend.verified, hasLength(1));
-      expect(container.read(currentPlanProvider), SubscriptionPlan.basic);
+      expect(container.read(currentPlanProvider), SubscriptionPlan.premium);
       expect(container.read(subscriptionControllerProvider).busy, isFalse);
     });
 
@@ -255,7 +261,7 @@ void main() {
         () async {
       store.failWithoutProduct = true;
       final controller = await start();
-      await controller.buy(SubscriptionPlan.basic);
+      await controller.buy(SubscriptionPlan.premium);
       await settle();
 
       final ui = container.read(subscriptionControllerProvider);
@@ -267,13 +273,13 @@ void main() {
     test('a pending payment waits without granting the plan', () async {
       store.nextOutcome = StorePurchaseStatus.pending;
       final controller = await start();
-      await controller.buy(SubscriptionPlan.basic);
+      await controller.buy(SubscriptionPlan.premium);
       await settle();
 
       expect(backend.verified, isEmpty);
       expect(
         container.read(subscriptionControllerProvider).purchasing,
-        SubscriptionPlan.basic,
+        SubscriptionPlan.premium,
       );
       expect(
         container.read(subscriptionControllerProvider).notice?.message,
@@ -290,7 +296,7 @@ void main() {
           isFinal: true,
         );
         final controller = await start();
-        await controller.buy(SubscriptionPlan.basic);
+        await controller.buy(SubscriptionPlan.premium);
         await settle();
 
         expect(container.read(currentPlanProvider), SubscriptionPlan.free);
@@ -309,7 +315,7 @@ void main() {
           code: 'unavailable',
         );
         final controller = await start();
-        await controller.buy(SubscriptionPlan.basic);
+        await controller.buy(SubscriptionPlan.premium);
         await settle();
 
         expect(
@@ -336,7 +342,7 @@ void main() {
     });
 
     test('a purchase left unconfirmed is picked up at launch', () async {
-      store.own(SubscriptionPlan.standard, acknowledged: false);
+      store.own(SubscriptionPlan.premium, acknowledged: false);
       await start();
       await settle();
 
@@ -346,11 +352,11 @@ void main() {
         hasLength(1),
         reason: 'Google Play refunds it if never acknowledged',
       );
-      expect(container.read(currentPlanProvider), SubscriptionPlan.standard);
+      expect(container.read(currentPlanProvider), SubscriptionPlan.premium);
     });
 
     test('an already confirmed subscription is left alone at launch', () async {
-      store.own(SubscriptionPlan.standard);
+      store.own(SubscriptionPlan.premium);
       await start();
       await settle();
       expect(backend.verified, isEmpty);
@@ -370,7 +376,7 @@ void main() {
     test('a lapsed plan is re-checked with the backend once', () async {
       await backend.grant(
         uid,
-        SubscriptionPlan.basic,
+        SubscriptionPlan.premium,
         validFor: const Duration(hours: -1),
       );
       await settle();
@@ -382,7 +388,7 @@ void main() {
     test('without a store, buying explains why nothing happens', () async {
       store.available = false;
       final controller = await start();
-      await controller.buy(SubscriptionPlan.basic);
+      await controller.buy(SubscriptionPlan.premium);
 
       expect(store.bought, isEmpty);
       expect(

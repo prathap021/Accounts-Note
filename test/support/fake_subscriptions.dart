@@ -68,7 +68,7 @@ class FakeSubscriptionStore implements SubscriptionStore {
   @override
   Future<Map<String, StoreProduct>> loadProducts(Set<String> ids) async {
     double usd(String label) => double.parse(label.substring(1));
-    // As a store formats it: "$0.99", "$15.99".
+    // As a store formats it: "$1.00", "$10.00".
     String shown(String label) => '\$${usd(label).toStringAsFixed(2)}';
     return {
       for (final p in SubscriptionPlan.paid) ...{

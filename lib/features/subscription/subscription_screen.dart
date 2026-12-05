@@ -80,7 +80,7 @@ class SubscriptionScreen extends ConsumerWidget {
                     value: p,
                     label: Text(
                       p == BillingPeriod.yearly
-                          ? 'Yearly · save ${SubscriptionPlan.yearlySaving(currency)}'
+                          ? 'Yearly · ${SubscriptionPlan.yearlyOffer}'
                           : p.label,
                     ),
                   ),
@@ -179,21 +179,11 @@ class SubscriptionScreen extends ConsumerWidget {
 /// 900 → "900", 3000 → "3,000".
 String _count(int n) => NumberFormat.decimalPattern().format(n);
 
-/// Each paid plan's own colours: teal, violet and gold, so the three read
-/// apart at a glance. The first colour tints, the pair makes the gradient.
+/// The paid plan's own colours (gold) and the free plan's (the app's teal).
+/// The first colour tints, the pair makes the gradient.
 ({Color tint, List<Color> gradient, IconData icon}) planLook(
   SubscriptionPlan plan,
 ) => switch (plan) {
-  SubscriptionPlan.basic => (
-    tint: const Color(0xFF0E9C9E),
-    gradient: const [Color(0xFF19B3B5), Color(0xFF0E7577)],
-    icon: Icons.bolt_rounded,
-  ),
-  SubscriptionPlan.standard => (
-    tint: const Color(0xFF7C5CFC),
-    gradient: const [Color(0xFF8B6CFF), Color(0xFF5B3FD9)],
-    icon: Icons.auto_awesome_rounded,
-  ),
   SubscriptionPlan.premium => (
     tint: const Color(0xFFE08A00),
     gradient: const [Color(0xFFF7B733), Color(0xFFE0700F)],
@@ -395,9 +385,6 @@ class _PlanCard extends StatelessWidget {
   final bool enabled;
   final VoidCallback onPressed;
 
-  /// The plan most people should look at first.
-  static const popular = SubscriptionPlan.standard;
-
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
@@ -413,7 +400,7 @@ class _PlanCard extends StatelessWidget {
         : plan.isHigherThan(current)
         ? (current.isPaid ? 'Upgrade' : 'Subscribe')
         : 'Switch to ${plan.title}';
-    final highlighted = isCurrent || (plan == popular && !current.isPaid);
+    final highlighted = isCurrent || !current.isPaid;
     final radius = BorderRadius.circular(AppRadii.card + 4);
 
     return Container(
@@ -464,10 +451,7 @@ class _PlanCard extends StatelessWidget {
                   ),
                 ),
               ),
-              if (isCurrent)
-                _Badge(text: 'Current', color: look.tint)
-              else if (plan == popular)
-                _Badge(text: 'Most popular', color: look.tint, filled: true),
+              if (isCurrent) _Badge(text: 'Current', color: look.tint),
             ],
           ),
           const SizedBox(height: AppSpacing.lg),
@@ -594,24 +578,23 @@ class _GradientButton extends StatelessWidget {
 }
 
 class _Badge extends StatelessWidget {
-  const _Badge({required this.text, required this.color, this.filled = false});
+  const _Badge({required this.text, required this.color});
 
   final String text;
   final Color color;
-  final bool filled;
 
   @override
   Widget build(BuildContext context) {
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
       decoration: BoxDecoration(
-        color: filled ? color : color.withValues(alpha: 0.12),
+        color: color.withValues(alpha: 0.12),
         borderRadius: BorderRadius.circular(AppRadii.pill),
       ),
       child: Text(
         text,
         style: Theme.of(context).textTheme.labelSmall?.copyWith(
-          color: filled ? Colors.white : color,
+          color: color,
           fontWeight: FontWeight.w800,
           letterSpacing: 0.2,
         ),

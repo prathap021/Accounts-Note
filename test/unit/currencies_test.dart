@@ -97,11 +97,10 @@ void main() {
   });
 
   test('plan list prices: rupees for INR, dollars for everything else', () {
-    expect(SubscriptionPlan.basic.listPrice('INR'), '₹49');
-    expect(SubscriptionPlan.standard.listPrice('INR'), '₹99');
-    expect(SubscriptionPlan.premium.listPrice('INR'), '₹199');
-    expect(SubscriptionPlan.basic.listPrice('USD'), '\$0.99');
-    expect(SubscriptionPlan.standard.listPrice('EUR'), '\$1.99');
-    expect(SubscriptionPlan.premium.listPrice('JPY'), '\$2.99');
+    expect(SubscriptionPlan.premium.listPrice('INR'), '₹90');
+    expect(SubscriptionPlan.premium.listPrice('USD'), '\$1');
+    expect(SubscriptionPlan.premium.listPrice('EUR'), '\$1');
+    expect(SubscriptionPlan.premium.listPrice('JPY', BillingPeriod.yearly),
+        '\$10');
   });
 }

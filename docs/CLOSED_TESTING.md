@@ -68,6 +68,9 @@ as a normal Play update.
 
 ## Before production: one-time checks
 
+- [ ] Prices in Play Console → Monetize → Subscriptions: Premium (Monthly)
+      $1 (India ₹90), Premium (Yearly) $10 (India ₹900). Basic and Standard
+      base plans deactivated.
 - [ ] Subscriptions verify on the server: buy a plan with a license-test
       account; the plan card must change from Free to the plan. If it stays
       Free, the service account used by Cloud Functions
