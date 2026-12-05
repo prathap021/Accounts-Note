@@ -91,3 +91,14 @@ patrol_test/test_bundle.dart
 # Local browser-test output
 playwright-report/
 test-results/
+
+# Fastlane (local releases): keys and generated files stay out of the repo.
+# The .env files with key paths are covered by the .env rules above.
+*.p8
+**/fastlane/report.xml
+**/fastlane/Preview.html
+**/fastlane/README.md
+**/fastlane/screenshots/
+**/fastlane/test_output/
+vendor/bundle/
+.bundle/

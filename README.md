@@ -392,141 +392,99 @@ firebase emulators:exec --only firestore --project demo-accounts-note \
 
 See [patrol_test/README.md](patrol_test/README.md) for the end-to-end suite.
 
-### 8. CI/CD and deployment
+### 8. Tests on GitHub, releases with Fastlane
 
-Three GitHub Actions workflows live in [.github/workflows/](.github/workflows/):
+[tests.yml](.github/workflows/tests.yml) runs on every push to `master` and
+every pull request: `flutter analyze` and `flutter test`, and the Cloud
+Functions and Firestore rules tests on the Firestore emulator. It needs no
+secrets: CI uses placeholder Firebase settings from [ci/](ci/).
 
-| Workflow | Runs on | What it does |
-|---|---|---|
-| [tests.yml](.github/workflows/tests.yml) | every push to `master` and every pull request | `flutter analyze` and `flutter test`; lints, builds and tests the Cloud Functions and Firestore rules on the Firestore emulator |
-| [release.yml](.github/workflows/release.yml) | a pushed version tag, or **Run workflow** | runs the tests, builds the Android app bundle and the iOS app, and publishes them to Google Play and App Store Connect, to the channel the tag names |
-| [deploy-firebase.yml](.github/workflows/deploy-firebase.yml) | a push to `master` that touches `functions/`, `firestore.rules`, `firestore.indexes.json` or `hosting/`, or **Run workflow** | runs the tests, then deploys functions, Firestore rules and indexes, and Hosting |
+Releases are made from the maintainer's own machine with
+[Fastlane](https://fastlane.tools), so **no secret is ever stored on GitHub**.
+Everything a release needs stays on that machine, in git-ignored files:
 
-The git-ignored config files (signing key, `google-services.json`,
-`GoogleService-Info.plist`, `firebase_options.dart`, `firebase.json`,
-`functions/.env.*`) are never in the repository: CI uses placeholders from
-[ci/](ci/) for tests, and the release and deploy workflows restore the real
-files from repository secrets at build time, then delete them.
+| Local file | Holds |
+|---|---|
+| `android/key.properties` | the upload keystore's path and passwords (see "Release signing") |
+| `android/fastlane/.env` | `PLAY_JSON_KEY_FILE`: path to the Play publishing key |
+| `ios/fastlane/.env` | Apple team ID and the App Store Connect API key's ID, issuer and `.p8` path |
+| `android/app/google-services.json`, `ios/Runner/GoogleService-Info.plist`, `lib/firebase_options.dart` | the Firebase settings (`flutterfire configure`) |
 
-#### The tag decides where a release goes
+Keep the key files themselves (the `.jks`, the Play JSON key, the `.p8`)
+outside the repository, for example in `~/keystores/`, and back them up.
 
-| Tag | Android | iOS |
-|---|---|---|
-| `v1.2.0-internal` | Google Play **internal testing** | **TestFlight** |
-| `v1.2.0-beta` | Google Play **closed testing** | **TestFlight** |
-| `v1.2.0` | Google Play **production** | **App Store Connect**, ready to submit for review |
+#### One-time setup
 
-The version name is the tag's number (`1.2.0`), whatever `pubspec.yaml`
-says. The build number is set by CI (`1000 + run number`) and is the same on
-both platforms, so it always goes up and never repeats one a store has seen.
-
-#### Deploy steps
-
-**A. One-time setup for Android**
-
-1. In Google Cloud (the Firebase project), create a service account for
-   publishing and download its JSON key. In Play Console → **Users and
-   permissions** → **Invite new users**, invite its email with **Release apps
-   to testing tracks** and **Release to production**.
-2. Encode the files the build needs (`base64 -w0` on Linux, `base64 -i` on
-   macOS), from the project folder:
+1. **Ruby and Fastlane.** Install Ruby (Ubuntu: `sudo apt install ruby-full`;
+   macOS has it, or `brew install ruby`), then:
    ```bash
-   base64 -w0 /path/to/accounts-note-upload.jks          # ANDROID_KEYSTORE_BASE64
-   base64 -w0 android/app/google-services.json           # GOOGLE_SERVICES_JSON_BASE64
-   base64 -w0 lib/firebase_options.dart                  # FIREBASE_OPTIONS_DART_BASE64
+   gem install bundler
+   (cd android && bundle install)
+   (cd ios && bundle install)        # on a Mac, for iOS
    ```
-3. In GitHub → **Settings → Secrets and variables → Actions → New repository
-   secret**, add each secret in the table below marked "Android" or "both".
-   Paste the publishing key's JSON as `PLAY_SERVICE_ACCOUNT_JSON`.
-4. While Play still lists the app as a draft (never published), add the
-   variable `PLAY_RELEASE_STATUS` = `draft`; remove it once it is published.
+   Commit the `Gemfile.lock` files this creates, so every release uses the
+   same Fastlane.
+2. **Play publishing key.** In Google Cloud (the Firebase project) → IAM →
+   Service accounts, create one (e.g. `play-publisher`), add a JSON key and
+   save it as `~/keystores/play-publisher.json`. In Play Console → **Users
+   and permissions** → **Invite new users**, invite its email for this app
+   with **Release apps to testing tracks** and **Release to production**.
+3. **Android settings.** `cp android/fastlane/.env.example android/fastlane/.env`
+   and set `PLAY_JSON_KEY_FILE`. While Play still lists the app as a draft
+   (never published), also set `PLAY_RELEASE_STATUS=draft`.
+4. **iOS settings** (a Mac with Xcode, an Apple Developer Program account):
+   create the app `com.accountsnote.app` in App Store Connect; in **Users
+   and Access → Integrations → App Store Connect API** create a key with the
+   **Admin** role and download its `.p8`;
+   `cp ios/fastlane/.env.example ios/fastlane/.env` and fill in the team ID,
+   key ID, issuer ID and the `.p8` path. Xcode signs with that key, creating
+   the certificate and profile itself.
 
-**B. One-time setup for iOS** (needs an Apple Developer Program account)
+#### Releasing
 
-1. In App Store Connect, create the app with bundle ID `com.accountsnote.app`.
-2. In **Users and Access → Integrations → App Store Connect API**, create a
-   key with the **Admin** role (so Xcode can create the signing certificate
-   and profile) and download its `.p8` file; note the Key ID and Issuer ID.
-3. Add the iOS secrets from the table below; encode the files with
-   `base64 -i AuthKey_XXXX.p8` and `base64 -i ios/Runner/GoogleService-Info.plist`.
-   `APPLE_TEAM_ID` is on developer.apple.com → Membership.
-4. Add the variable `IOS_RELEASES` = `true`. Until then, releases build and
-   publish Android only.
+Update the release notes in
+[distribution/whatsnew/whatsnew-en-US](distribution/whatsnew/whatsnew-en-US)
+(Google Play's "What's new" and TestFlight's notes, at most 500 characters),
+then from the project folder:
 
-**C. Every release**
+```bash
+./release.sh internal               # Android → Play internal testing
+./release.sh beta                   # Android → Play closed testing
+./release.sh release                # Android → Play production
+./release.sh beta all               # Android and iOS (TestFlight)
+./release.sh release ios submit:true   # App Store, and submit for review
+```
 
-1. Update the release notes in
-   [distribution/whatsnew/whatsnew-en-US](distribution/whatsnew/whatsnew-en-US)
-   (Google Play's "What's new", at most 500 characters, and the GitHub release
-   text) and commit them.
-2. Tag the commit and push the tag, starting with internal testing:
-   ```bash
-   git tag v1.2.0-internal
-   git push origin v1.2.0-internal
-   ```
-3. Watch the run in the **Actions** tab. It runs the tests first; Android
-   lands on the track the tag names, iOS in TestFlight, and a GitHub release
-   is created (a pre-release for internal and beta).
-4. When the build is good, release it wider with a new tag on the same or a
-   later commit: `v1.2.0-beta` for closed testing, then `v1.2.0` for
-   production. Each run gets its own build number.
-5. For iOS production, open App Store Connect, pick the build on the
-   version page and **Submit for Review**.
+| Channel | Android (Google Play) | iOS |
+|---|---|---|
+| `internal` | internal testing | TestFlight, internal testers |
+| `beta` | closed testing | TestFlight, plus the groups in `TESTFLIGHT_GROUPS` |
+| `release` | production | App Store Connect (`submit:true` sends it for review) |
 
-**Actions → Release → Run workflow** does the same without a tag: pick the
-channel and, optionally, the version (default: `pubspec.yaml`) and the build
-number (default: `1000 + run number`). A build number typed here must be
-higher than every build already uploaded to the store.
+- **Version name:** from `pubspec.yaml`, or `version:1.2.0`.
+- **Build number:** one above the highest the store already has (every Play
+  track; the latest TestFlight build), or `build:7`. An upload can never
+  repeat a number the store has seen.
+- **Promote without rebuilding** (Android):
+  `cd android && bundle exec fastlane promote from:internal to:alpha`
+  (`to:production` for production).
 
-**D. The backend (Firebase)**
+Each run checks the local files first and stops with a clear message if one
+is missing, so a release is never signed with the debug key by mistake. The
+lanes are in [android/fastlane/Fastfile](android/fastlane/Fastfile) and
+[ios/fastlane/Fastfile](ios/fastlane/Fastfile); `release.sh` runs them.
 
-Pushing to `master` a change under `functions/`, `firestore.rules`,
-`firestore.indexes.json` or `hosting/` deploys it automatically after the
-tests pass (needs the three "deploy" secrets below). To deploy by hand:
+#### The backend (Firebase)
+
+Deployed from the same machine with the Firebase CLI:
 ```bash
 firebase deploy --only firestore:rules --project <project-id>
 firebase deploy --only hosting --project <project-id>
 firebase deploy --only functions --project <project-id>
 ```
 Deploy the Firestore rules **before** releasing an app whose plan limits
-changed: the rules are what actually enforce them, and entries past the old
-limit would not sync until they match.
-
-#### Secrets and variables
-
-Settings → Secrets and variables → Actions. Values ending in `_BASE64` are
-the file's contents, base64-encoded.
-
-| Secret | Used by | Value |
-|---|---|---|
-| `ANDROID_KEYSTORE_BASE64` | release (Android) | the upload keystore (`.jks`) |
-| `ANDROID_KEYSTORE_PASSWORD` | release (Android) | its store password |
-| `ANDROID_KEY_PASSWORD` | release (Android) | its key password |
-| `ANDROID_KEY_ALIAS` | release (Android) | its alias (`upload`) |
-| `GOOGLE_SERVICES_JSON_BASE64` | release (Android) | `android/app/google-services.json` |
-| `PLAY_SERVICE_ACCOUNT_JSON` | release (Android) | the publishing service account's JSON key (step A1) |
-| `FIREBASE_OPTIONS_DART_BASE64` | release (both) | `lib/firebase_options.dart` |
-| `GOOGLE_SERVICE_INFO_PLIST_BASE64` | release (iOS) | `ios/Runner/GoogleService-Info.plist` |
-| `APPLE_TEAM_ID` | release (iOS) | the 10-character Team ID |
-| `APP_STORE_CONNECT_KEY_ID` | release (iOS) | the API key's Key ID (step B2) |
-| `APP_STORE_CONNECT_ISSUER_ID` | release (iOS) | the Issuer ID (step B2) |
-| `APP_STORE_CONNECT_KEY_P8_BASE64` | release (iOS) | the API key's `.p8` file |
-| `FIREBASE_SERVICE_ACCOUNT_JSON` | deploy | key of a deployer service account in the Firebase project (roles: Firebase Admin, Cloud Functions Admin, Service Account User, Secret Manager Viewer, Artifact Registry Writer, Cloud Build Editor) |
-| `FIREBASE_JSON_BASE64` | deploy | `firebase.json` |
-| `FUNCTIONS_ENV_BASE64` | deploy | `functions/.env.<project-id>` |
-
-| Variable | Value |
-|---|---|
-| `IOS_RELEASES` | `true` to build and upload iOS too |
-| `PLAY_RELEASE_STATUS` | `draft` while the app has never been published on Google Play |
-
-iOS signing needs no certificates or profiles in the repository: Xcode signs
-for the App Store with the API key (`-allowProvisioningUpdates`), creating or
-fetching the distribution certificate and profile itself.
-
-The release and deploy jobs run in the `play-store`, `app-store` and
-`firebase-production` environments; add required reviewers to those in
-Settings → Environments to approve each release by hand.
+changed: the rules are what enforce them, and entries past the old limit
+would not sync until they match.
 
 ---
 
