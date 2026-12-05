@@ -474,7 +474,9 @@ both platforms, so it always goes up and never repeats one a store has seen.
    version page and **Submit for Review**.
 
 **Actions → Release → Run workflow** does the same without a tag: pick the
-channel and, optionally, the version (default: `pubspec.yaml`).
+channel and, optionally, the version (default: `pubspec.yaml`) and the build
+number (default: `1000 + run number`). A build number typed here must be
+higher than every build already uploaded to the store.
 
 **D. The backend (Firebase)**
 
