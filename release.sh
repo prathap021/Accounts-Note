@@ -32,6 +32,14 @@ esac
 
 root="$(cd "$(dirname "$0")" && pwd)"
 
+# Ruby, Bundler and Fastlane come from the one-time setup.
+if ! command -v bundle >/dev/null 2>&1 ||
+   ! (cd "$root/android" && bundle exec fastlane --version >/dev/null 2>&1); then
+  echo "Fastlane is not set up on this machine yet. Run this once first:" >&2
+  echo "  ./scripts/setup-release.sh" >&2
+  exit 1
+fi
+
 run() {
   local dir="$1"
   shift
