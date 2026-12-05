@@ -626,10 +626,10 @@ rules that enforce the limits on the server are tested separately, in
 | # | Step | Expected |
 |---|---|---|
 | 1 | Add an expense: ₹450, Food | "Transaction added". That was the 20th, the last one free |
-| 2 | Tap **Add** → **Income** | "Daily limit reached", "You've added 20 of 20 entries today (income and expense together) on the Free plan. Upgrade for up to 300 a day…". The form does not open |
+| 2 | Tap **Add** → **Income** | "Daily limit reached", "You've added 20 of 20 entries today (income and expense together) on the Free plan. Upgrade for up to 60 a day…". The form does not open |
 | 3 | **Not now** → **Add** → **Expense** | "Daily limit reached" again: one allowance for both types |
 | 4 | **See plans** → **Subscribe** on Premium | "You're on Premium. Thank you!" |
-| 5 | Back, add an expense: ₹120, Transport | "Transaction added": Premium allows 300 a day |
+| 5 | Back, add an expense: ₹120, Transport | "Transaction added": Premium allows 60 a day |
 
 ### SUB-02 · Plans, status and today's use
 
@@ -639,10 +639,10 @@ rules that enforce the limits on the server are tested separately, in
 | # | Step | Expected |
 |---|---|---|
 | 1 | Settings → the plan on the profile card | "Free", "No subscription", today "7 of 20", "2 income · 5 expense" |
-| 2 | Scroll to the plan | One plan, Premium: $1.00 a month, "9,000 transactions a month", "Income or expense, in any mix". No Basic or Standard |
+| 2 | Scroll to the plan | One plan, Premium: $1.00 a month, "1,800 transactions a month", "Income or expense, in any mix". No Basic or Standard |
 | 3 | **Subscribe** on Premium | "You're on Premium. Thank you!". _(store)_ one purchase, acknowledged once verified |
-| 4 | Back to the top | "Renews on …", today "7 of 300" |
-| 5 | Back to Settings | The profile card reads "Premium plan", "9,000 entries a month" |
+| 4 | Back to the top | "Renews on …", today "7 of 60" |
+| 5 | Back to Settings | The profile card reads "Premium plan", "1,800 entries a month" |
 
 ### SUB-03 · Monthly to yearly
 
@@ -671,8 +671,8 @@ rules that enforce the limits on the server are tested separately, in
 
 | # | Step | Expected |
 |---|---|---|
-| 1 | Add an expense: ₹99, Food | "Transaction added": past the free 20, still within Premium's 300 |
-| 2 | Settings → the plan on the profile card | "Cancelled · Premium until …", today "21 of 300" |
+| 1 | Add an expense: ₹99, Food | "Transaction added": past the free 20, still within Premium's 60 |
+| 2 | Settings → the plan on the profile card | "Cancelled · Premium until …", today "21 of 60" |
 
 ### SUB-06 · Yearly plan
 

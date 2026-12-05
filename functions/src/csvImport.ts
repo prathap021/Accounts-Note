@@ -26,11 +26,11 @@ export const MONTHLY_IMPORT_ROWS: Record<string, number> = {
   free: 600,
   basic: 1500,
   standard: 3000,
-  premium: 9000,
+  premium: 1800,
 };
 
 /** Most rows accepted in one call. */
-export const MAX_ROWS_PER_CALL = 9000;
+export const MAX_ROWS_PER_CALL = 1800;
 
 export interface CsvRow {
   type: "income" | "expense";

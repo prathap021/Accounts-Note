@@ -100,10 +100,10 @@ void main() {
       await setUsage(income: 20);
       await settle();
       expect(await check(TransactionType.income), isNull);
-      await setUsage(income: 150, expense: 150);
+      await setUsage(income: 30, expense: 30);
       final blocked = await check(TransactionType.income);
       expect(blocked?.plan, SubscriptionPlan.premium);
-      expect(blocked?.limit, 300);
+      expect(blocked?.limit, 60);
     });
 
     test('an expired plan is back on the free limit', () async {

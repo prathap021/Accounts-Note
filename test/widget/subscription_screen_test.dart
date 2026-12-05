@@ -91,10 +91,10 @@ void main() {
     expect(inPlan(plan, find.text('\$1.00')), findsOneWidget);
     expect(inPlan(plan, find.text(' / month')), findsOneWidget);
     expect(
-      inPlan(plan, find.text('9,000 transactions a month')),
+      inPlan(plan, find.text('1,800 transactions a month')),
       findsOneWidget,
     );
-    expect(inPlan(plan, find.text('Up to 300 a day')), findsOneWidget);
+    expect(inPlan(plan, find.text('Up to 60 a day')), findsOneWidget);
     expect(
       inPlan(plan, find.text('Income or expense, in any mix')),
       findsOneWidget,
@@ -135,7 +135,7 @@ void main() {
       inPlan(SubscriptionPlan.premium, find.text('Current plan')),
       findsOneWidget,
     );
-    expect(find.text('0 of 300'), findsOneWidget);
+    expect(find.text('0 of 60'), findsOneWidget);
     expect(find.text("You're on Premium. Thank you!"), findsOneWidget);
     expect(find.text('Manage or cancel'), findsOneWidget);
   });
@@ -258,7 +258,7 @@ void main() {
       expect(
         find.textContaining(
           "You've added 20 of 20 entries today (income and expense "
-          'together) on the Free plan. Upgrade for up to 300 a day',
+          'together) on the Free plan. Upgrade for up to 60 a day',
         ),
         findsOneWidget,
       );
@@ -275,7 +275,7 @@ void main() {
         DailyLimitReached(
           type: TransactionType.income,
           plan: SubscriptionPlan.premium,
-          limit: 300,
+          limit: 60,
         ),
       );
 

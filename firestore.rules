@@ -125,7 +125,7 @@ service cloud.firestore {
         && expires is timestamp
         && expires > request.time;
       let plan = live ? user.get('subscriptionPlan', 'free') : 'free';
-      return {'free': 20, 'basic': 50, 'standard': 100, 'premium': 300}.get(plan, 20);
+      return {'free': 20, 'basic': 50, 'standard': 100, 'premium': 60}.get(plan, 20);
     }
 
     function pad2(n) {

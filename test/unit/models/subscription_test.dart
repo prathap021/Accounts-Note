@@ -21,7 +21,7 @@ void main() {
       };
       expect(table, {
         SubscriptionPlan.free: ('\$0', '\$0', 20),
-        SubscriptionPlan.premium: ('\$1', '\$10', 300),
+        SubscriptionPlan.premium: ('\$1', '\$10', 60),
       });
       expect(
         [for (final p in SubscriptionPlan.values) p.inrPriceLabel],
@@ -31,7 +31,7 @@ void main() {
 
     test('plans are shown as a month of the daily cap', () {
       expect(SubscriptionPlan.free.monthlyLimit, 600);
-      expect(SubscriptionPlan.premium.monthlyLimit, 9000);
+      expect(SubscriptionPlan.premium.monthlyLimit, 1800);
     });
 
     test('the free plan covers everyday personal use', () {

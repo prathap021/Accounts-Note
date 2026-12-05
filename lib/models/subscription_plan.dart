@@ -32,7 +32,7 @@ enum SubscriptionPlan {
   // personal use (most people log a handful of entries a day, and 20 leaves
   // room to catch up on a missed day), and the one paid plan is for the
   // people who log far more, such as a family's shared ledger or a small
-  // shop. $1 a month, or $10 a year: two months free.
+  // shop. 60 a day, for $1 a month or $10 a year (two months free).
   free(
     title: 'Free',
     productId: null,
@@ -55,7 +55,7 @@ enum SubscriptionPlan {
     inrYearlyPriceLabel: '₹900',
     yearlySavingLabel: '\$2',
     inrYearlySavingLabel: '₹180',
-    dailyLimit: 300,
+    dailyLimit: 60,
   );
 
   const SubscriptionPlan({

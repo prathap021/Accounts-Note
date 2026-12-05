@@ -49,8 +49,8 @@ screenshots) live in [store/](store/).
   filter sheet as you tap
 - **Categories**: default seeded categories + custom icon/color categories
 - **Subscriptions**: free accounts can add 20 transactions a day, income and
-  expense in any mix. One paid plan, Premium, raises that to 300 a day
-  (9,000 a month) for $1 a month or $10 a year (two months free; ₹90 /
+  expense in any mix. One paid plan, Premium, raises that to 60 a day
+  (1,800 a month) for $1 a month or $10 a year (two months free; ₹90 /
   ₹900 in India). Bought through Google Play Billing
   or the App Store, verified by Cloud Functions, and enforced by the
   Firestore rules, so a modified app cannot get round the limits
@@ -203,7 +203,7 @@ allowance per day for income and expense together:
 
 | Plan | Product id | India | Elsewhere | Transactions a day (a month) |
 |---|---|---:|---:|---:|
-| Premium | `accounts_note_premium_monthly` | ₹90 | $1 | 300 (9,000) |
+| Premium | `accounts_note_premium_monthly` | ₹90 | $1 | 60 (1,800) |
 | | `accounts_note_premium_yearly` | ₹900 | $10 | |
 
 A year costs ten months (two months free). Free accounts get 20 a day.

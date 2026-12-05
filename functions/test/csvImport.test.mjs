@@ -104,7 +104,7 @@ describe("CSV import", () => {
     const result = await csv.importRows(db, "meera",
       Array.from({length: 500}, (_, i) => row({amount: i + 1})), 0, NOW);
     assert.equal(result.added, 500);
-    assert.equal(result.remainingThisMonth, 8500);
+    assert.equal(result.remainingThisMonth, 1300);
   });
 
   test("a file with nothing usable is refused", async () => {

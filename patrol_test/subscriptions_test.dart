@@ -83,7 +83,7 @@ void main() {
         $(
           RegExp(
             r"You've added 20 of 20 entries today \(income and expense "
-            r'together\) on the Free plan\. Upgrade for up to 300 a day',
+            r'together\) on the Free plan\. Upgrade for up to 60 a day',
           ),
         ),
         findsOneWidget,
@@ -129,7 +129,7 @@ void main() {
       final p = SubscriptionPlan.premium;
       await $.reveal($.plan(p), scrollIn: find.byType(Scrollable).first);
       expect($.plan(p).$('\$1.00'), findsOneWidget);
-      expect($.plan(p).$('9,000 transactions a month'), findsOneWidget);
+      expect($.plan(p).$('1,800 transactions a month'), findsOneWidget);
       expect($.plan(p).$('Income or expense, in any mix'), findsOneWidget);
       expect($(const Key('plan-basic')), findsNothing);
       expect($(const Key('plan-standard')), findsNothing);
@@ -144,12 +144,12 @@ void main() {
       );
       await $.scrollPlansToTop();
       expect($(RegExp(r'^Renews on ')), findsOneWidget);
-      expect($('7 of 300'), findsOneWidget);
+      expect($('7 of 60'), findsOneWidget);
 
       // The profile card now names the plan.
       await $.goBack();
       await $('Premium plan').waitUntilVisible();
-      expect($('9,000 entries a month'), findsOneWidget);
+      expect($('1,800 entries a month'), findsOneWidget);
     },
   );
 
@@ -234,7 +234,7 @@ void main() {
 
       await $.openPlans();
       expect($(RegExp(r'^Cancelled · Premium until ')), findsOneWidget);
-      expect($('21 of 300'), findsOneWidget);
+      expect($('21 of 60'), findsOneWidget);
     },
   );
 

@@ -142,7 +142,7 @@ describe("paid plans", () => {
 
   test("Basic allows 50 a day", () => allowsUpTo("basic", 50));
   test("Standard allows 100 a day", () => allowsUpTo("standard", 100));
-  test("Premium allows 300 a day", () => allowsUpTo("premium", 300));
+  test("Premium allows 60 a day", () => allowsUpTo("premium", 60));
 
   test("a cancelled plan keeps its limit until the paid month ends", async () => {
     await seed(`users/${UID}`, plan("premium", {status: "canceled"}));
