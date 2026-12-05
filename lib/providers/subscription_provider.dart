@@ -408,7 +408,16 @@ class SubscriptionController extends Notifier<SubscriptionUiState> {
   Future<void> _onPurchases(List<StorePurchase> purchases) async {
     for (final p in purchases) {
       final plan = SubscriptionPlan.fromProductId(p.productId);
-      if (plan == null) continue;
+      if (plan == null) {
+        // Google Play reports a failed purchase with no product attached,
+        // e.g. "you already own this". Without this the screen would stay
+        // busy for good.
+        if (p.status == StorePurchaseStatus.error ||
+            p.status == StorePurchaseStatus.canceled) {
+          await _onUnattributedFailure(p);
+        }
+        continue;
+      }
       switch (p.status) {
         case StorePurchaseStatus.pending:
           // Waiting on the payment method (e.g. a bank approval). The store
@@ -430,6 +439,33 @@ class SubscriptionController extends Notifier<SubscriptionUiState> {
           await _verify(p, plan);
       }
     }
+  }
+
+  /// A purchase that failed before the store named a product. The usual
+  /// cause is a subscription this store account already holds (bought on
+  /// another install, or never confirmed): verify that one, so the plan
+  /// is granted instead of an error that cannot be acted on.
+  Future<void> _onUnattributedFailure(StorePurchase p) async {
+    state = state.copyWith(clearPurchasing: true);
+    if (p.status == StorePurchaseStatus.canceled) return;
+    StorePurchase? owned;
+    try {
+      owned = await _store.ownedSubscription(SubscriptionPlan.productIds);
+    } catch (e) {
+      appLog('ownedSubscription failed: $e');
+    }
+    final ownedPlan = owned == null
+        ? null
+        : SubscriptionPlan.fromProductId(owned.productId);
+    if (owned != null && ownedPlan != null) {
+      state = state.copyWith(purchasing: ownedPlan);
+      await _verify(owned, ownedPlan);
+      return;
+    }
+    _notify(
+      p.errorMessage ?? 'The purchase did not go through.',
+      isError: true,
+    );
   }
 
   Future<void> _verify(StorePurchase p, SubscriptionPlan plan) async {

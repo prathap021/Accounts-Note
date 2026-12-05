@@ -239,6 +239,31 @@ void main() {
       expect(container.read(subscriptionControllerProvider).purchasing, isNull);
     });
 
+    test('"already subscribed" from the store grants the owned plan', () async {
+      store.own(SubscriptionPlan.basic);
+      store.failWithoutProduct = true;
+      final controller = await start();
+      await controller.buy(SubscriptionPlan.basic);
+      await settle();
+
+      expect(backend.verified, hasLength(1));
+      expect(container.read(currentPlanProvider), SubscriptionPlan.basic);
+      expect(container.read(subscriptionControllerProvider).busy, isFalse);
+    });
+
+    test('a failure naming no product does not leave the screen busy',
+        () async {
+      store.failWithoutProduct = true;
+      final controller = await start();
+      await controller.buy(SubscriptionPlan.basic);
+      await settle();
+
+      final ui = container.read(subscriptionControllerProvider);
+      expect(ui.busy, isFalse);
+      expect(ui.notice?.isError, isTrue);
+      expect(container.read(currentPlanProvider), SubscriptionPlan.free);
+    });
+
     test('a pending payment waits without granting the plan', () async {
       store.nextOutcome = StorePurchaseStatus.pending;
       final controller = await start();

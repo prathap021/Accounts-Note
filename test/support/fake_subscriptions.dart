@@ -20,6 +20,10 @@ class FakeSubscriptionStore implements SubscriptionStore {
   bool available = true;
   StorePurchaseStatus nextOutcome = StorePurchaseStatus.purchased;
 
+  /// Fail the next [buy] the way Google Play does when it names no product,
+  /// e.g. "you already own this".
+  bool failWithoutProduct = false;
+
   /// Product ids passed to [buy], in order.
   final List<String> bought = [];
 
@@ -101,6 +105,19 @@ class FakeSubscriptionStore implements SubscriptionStore {
     bought.add(product.id);
     replaced.add(replacing);
     upgrades.add(isUpgrade);
+    if (failWithoutProduct) {
+      scheduleMicrotask(
+        () => _updates.add([
+          const StorePurchase(
+            productId: '',
+            status: StorePurchaseStatus.error,
+            platform: 'android',
+            errorMessage: 'BillingResponse.itemAlreadyOwned',
+          ),
+        ]),
+      );
+      return true;
+    }
     final purchase = _purchase(product.id, nextOutcome);
     if (nextOutcome == StorePurchaseStatus.purchased) _owned = purchase;
     scheduleMicrotask(() => _updates.add([purchase]));
