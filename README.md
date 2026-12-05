@@ -394,13 +394,28 @@ See [patrol_test/README.md](patrol_test/README.md) for the end-to-end suite.
 
 ### 8. Tests on GitHub, releases with Fastlane
 
-[tests.yml](.github/workflows/tests.yml) runs on every push to `master` and
-every pull request: `flutter analyze` and `flutter test`, and the Cloud
-Functions and Firestore rules tests on the Firestore emulator. It needs no
-secrets: CI uses placeholder Firebase settings from [ci/](ci/).
+**CI.** [tests.yml](.github/workflows/tests.yml) runs on every push to
+`master` and every pull request. It runs [scripts/ci.sh](scripts/ci.sh):
+`flutter analyze`, `flutter test`, the Cloud Functions lint, build and tests,
+and the Firestore rules tests on the Firestore emulator. It needs no
+secrets: CI uses placeholder Firebase settings from [ci/](ci/). Run the same
+checks locally with `scripts/ci.sh` (or `scripts/ci.sh app` / `backend`).
 
-Releases are made from the maintainer's own machine with
+**CD.** Releases are made from the maintainer's own machine with
 [Fastlane](https://fastlane.tools), so **no secret is ever stored on GitHub**.
+`./release.sh` is the pipeline; each stage stops the release if it fails:
+
+| Stage | What it does |
+|---|---|
+| 1. Preflight | Only committed work is released (`ALLOW_DIRTY=1` overrides it for an internal test build). A production release must also be on `master` and identical to GitHub's, so what ships is what is public |
+| 2. Checks | `scripts/ci.sh`: the very same checks GitHub runs. Nothing is built if one fails |
+| 3. Build | The signed app bundle, then a check that it is signed with the upload key |
+| 4. Upload | Google Play (and App Store Connect for iOS), with the release notes |
+| 5. Tag | The released commit, e.g. `android-v1.0.0+6-internal`; push tags with `git push origin --tags` |
+
+The Fastlane lanes run the checks themselves when called directly
+(`bundle exec fastlane internal`), and skip them only when `release.sh` has
+just run them for the same commit.
 Everything a release needs stays on that machine, in git-ignored files:
 
 | Local file | Holds |

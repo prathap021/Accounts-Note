@@ -32,6 +32,35 @@ def pubspec_version(root)
   version
 end
 
+# The project's checks (scripts/ci.sh: analysis, tests, backend and rules
+# tests), the same ones GitHub runs on every push. Skipped only when
+# release.sh has just run them for this exact commit.
+def run_checks(root)
+  head = Dir.chdir(root) { `git rev-parse HEAD`.strip }
+  if !head.empty? && ENV["ACCOUNTS_NOTE_CHECKED_SHA"].to_s == head
+    UI.message("Checks already passed for #{head[0, 7]} (release.sh).")
+    return
+  end
+  UI.header("Checks (scripts/ci.sh)")
+  Dir.chdir(root) { sh(File.join(root, "scripts/ci.sh"), "all") }
+end
+
+# Marks the released commit, e.g. android-v1.0.0+6-internal, so every build
+# in a store can be traced back to its code.
+def tag_release(root, platform, version, build, channel)
+  tag = "#{platform}-v#{version}+#{build}-#{channel}"
+  Dir.chdir(root) do
+    if system("git", "rev-parse", "-q", "--verify", "refs/tags/#{tag}",
+              out: File::NULL)
+      UI.important("Tag #{tag} already exists; left as it is.")
+    else
+      sh("git", "tag", "-a", tag, "-m",
+         "Accounts Note #{version} (#{build}) to #{channel} on #{platform}")
+      UI.success("Tagged #{tag}. Push it with: git push origin #{tag}")
+    end
+  end
+end
+
 def required_env(name)
   value = ENV[name].to_s.strip
   UI.user_error!("Set #{name} in ios/fastlane/.env (see .env.example).") if value.empty?
@@ -77,6 +106,8 @@ platform :ios do
       issuer_id: issuer,
       key_filepath: key_file
     )
+
+    run_checks(root)
 
     version = (options[:version] || pubspec_version(root)).to_s
     build = (options[:build] || latest_testflight_build_number(
@@ -143,5 +174,6 @@ platform :ios do
       )
     end
     UI.success("Uploaded #{version} (#{build}) for #{channel}.")
+    tag_release(root, "ios", version, build, channel)
   end
 end

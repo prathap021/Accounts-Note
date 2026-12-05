@@ -8,6 +8,10 @@
 #   bundle exec fastlane release             # production
 #   bundle exec fastlane promote from:internal to:alpha
 #
+# Each release first runs scripts/ci.sh (the checks GitHub runs on every
+# push) and stops if any fails, then builds, verifies the signature, uploads
+# and tags the commit. ./release.sh runs the same, with a preflight first.
+#
 # Options for internal / beta / release:
 #   version:1.2.0   version name (default: pubspec.yaml)
 #   build:7         build number (default: one above the highest on Play)
@@ -35,6 +39,35 @@ def pubspec_version(root)
   version
 end
 
+# The project's checks (scripts/ci.sh: analysis, tests, backend and rules
+# tests), the same ones GitHub runs on every push. Skipped only when
+# release.sh has just run them for this exact commit.
+def run_checks(root)
+  head = Dir.chdir(root) { `git rev-parse HEAD`.strip }
+  if !head.empty? && ENV["ACCOUNTS_NOTE_CHECKED_SHA"].to_s == head
+    UI.message("Checks already passed for #{head[0, 7]} (release.sh).")
+    return
+  end
+  UI.header("Checks (scripts/ci.sh)")
+  Dir.chdir(root) { sh(File.join(root, "scripts/ci.sh"), "all") }
+end
+
+# Marks the released commit, e.g. android-v1.0.0+6-internal, so every build
+# in a store can be traced back to its code.
+def tag_release(root, platform, version, build, channel)
+  tag = "#{platform}-v#{version}+#{build}-#{channel}"
+  Dir.chdir(root) do
+    if system("git", "rev-parse", "-q", "--verify", "refs/tags/#{tag}",
+              out: File::NULL)
+      UI.important("Tag #{tag} already exists; left as it is.")
+    else
+      sh("git", "tag", "-a", tag, "-m",
+         "Accounts Note #{version} (#{build}) to #{channel} on #{platform}")
+      UI.success("Tagged #{tag}. Push it with: git push origin #{tag}")
+    end
+  end
+end
+
 def release_status
   status = ENV["PLAY_RELEASE_STATUS"].to_s.strip
   status.empty? ? "completed" : status
@@ -60,17 +93,17 @@ platform :android do
 
   desc "Build and upload to internal testing"
   lane :internal do |options|
-    publish(track: "internal", options: options)
+    publish(track: "internal", channel: "internal", options: options)
   end
 
   desc "Build and upload to closed testing"
   lane :beta do |options|
-    publish(track: "alpha", options: options)
+    publish(track: "alpha", channel: "beta", options: options)
   end
 
   desc "Build and upload to production"
   lane :release do |options|
-    publish(track: "production", options: options)
+    publish(track: "production", channel: "release", options: options)
   end
 
   desc "Move an uploaded build to another track without rebuilding " \
@@ -122,6 +155,8 @@ platform :android do
                      "this machine; restore it before releasing.")
     end
 
+    run_checks(root)
+
     version = (options[:version] || pubspec_version(root)).to_s
     build = (options[:build] || next_build).to_i
     UI.header("Accounts Note #{version} (#{build}) → Google Play #{track}")
@@ -158,6 +193,7 @@ platform :android do
       skip_upload_screenshots: true
     )
     UI.success("Uploaded #{version} (#{build}) to #{track}.")
+    tag_release(root, "android", version, build, args[:channel])
   ensure
     FileUtils.rm_rf(metadata) if metadata
   end

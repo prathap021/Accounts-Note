@@ -2,6 +2,8 @@ name: Tests
 
 # Runs the regression suite on every push and pull request, so a change that
 # breaks existing behaviour is caught before review rather than on a device.
+# The checks themselves live in scripts/ci.sh, which every release also runs
+# first (release.sh), so CI and releases always apply the same checks.
 on:
   push:
     branches: [master]
@@ -32,18 +34,12 @@ jobs:
       - name: Use placeholder Firebase options
         run: cp ci/firebase_options.stub.dart lib/firebase_options.dart
 
-      - name: Install dependencies
-        run: flutter pub get
-
-      - name: Verify formatting
+      - name: Verify formatting (advisory)
         run: dart format --output=none --set-exit-if-changed lib test
         continue-on-error: true
 
-      - name: Analyze
-        run: flutter analyze
-
-      - name: Run tests
-        run: flutter test --coverage --reporter expanded
+      - name: Analyze and test
+        run: scripts/ci.sh app
 
       - name: Upload coverage
         if: always()
@@ -75,22 +71,9 @@ jobs:
           distribution: temurin
           java-version: '21'
 
-      - name: Install dependencies
-        run: |
-          npm ci --prefix functions
-          npm ci --prefix rules_test
-
-      - name: Lint and build functions
-        run: |
-          npm --prefix functions run lint
-          npm --prefix functions run build
-
       # firebase.json is git-ignored; the emulator only needs the rules.
       - name: Emulator config
         run: cp ci/firebase.emulator.json firebase.json
 
-      - name: Functions and rules tests (Firestore emulator)
-        run: >
-          npx --yes firebase-tools@15.35.0 emulators:exec
-          --only firestore --project demo-accounts-note
-          "node --test functions/test/*.test.mjs && npm --prefix rules_test test"
+      - name: Lint, build and test the backend
+        run: scripts/ci.sh backend
