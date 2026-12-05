@@ -1,3 +1,4 @@
+import '../../core/utils/app_log.dart';
 import 'package:cloud_functions/cloud_functions.dart' as cf;
 
 import '../../core/utils/result.dart';
@@ -64,6 +65,7 @@ class SubscriptionRepository {
           .call(data);
       return Result.success(null);
     } on cf.FirebaseFunctionsException catch (e) {
+      appLog('$name failed: ${e.code} ${e.message} ${e.details}');
       final detail = e.message?.trim();
       return Result.failure(
         SubscriptionFailure(
@@ -75,6 +77,7 @@ class SubscriptionRepository {
         ),
       );
     } catch (e) {
+      appLog('$name failed: $e');
       return Result.failure(
         const SubscriptionFailure(
           'Could not reach the server to confirm the subscription. '
