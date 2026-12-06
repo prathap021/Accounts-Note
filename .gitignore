@@ -107,3 +107,6 @@ test-results/
 play-publisher*.json
 **/keystores/
 **/fastlane/*.json
+
+# Private notes kept on this machine only (testing plan, Play/Firebase setup).
+docs/CLOSED_TESTING.md
