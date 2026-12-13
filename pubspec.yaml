@@ -1,7 +1,7 @@
 name: accounts_note
 description: Open-source Income & Expense Tracker built with Flutter, Riverpod, and Firestore.
 publish_to: 'none'
-version: 1.0.0+11
+version: 1.0.0+12
 # SPDX-License-Identifier: MIT
 # See LICENSE in the repository root.
 
