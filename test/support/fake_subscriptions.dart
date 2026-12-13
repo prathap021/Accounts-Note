@@ -33,7 +33,6 @@ class FakeSubscriptionStore implements SubscriptionStore {
   /// Whether each [buy] was treated as an upgrade.
   final List<bool> upgrades = [];
   final List<StorePurchase> completed = [];
-  int restoreCalls = 0;
 
   final _updates = StreamController<List<StorePurchase>>.broadcast();
   StorePurchase? _owned;
@@ -122,22 +121,6 @@ class FakeSubscriptionStore implements SubscriptionStore {
     if (nextOutcome == StorePurchaseStatus.purchased) _owned = purchase;
     scheduleMicrotask(() => _updates.add([purchase]));
     return true;
-  }
-
-  @override
-  Future<void> restore({required String accountUid}) async {
-    restoreCalls++;
-    final owned = _owned;
-    if (owned == null) return;
-    _updates.add([
-      StorePurchase(
-        productId: owned.productId,
-        status: StorePurchaseStatus.restored,
-        platform: owned.platform,
-        purchaseToken: owned.purchaseToken,
-        needsCompletion: true,
-      ),
-    ]);
   }
 
   @override

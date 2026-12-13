@@ -100,7 +100,7 @@ void main() {
     );
     expect(inPlan(plan, find.text('Subscribe')), findsOneWidget);
     expect(find.text('Most popular'), findsNothing);
-    expect(find.text('Restore purchases'), findsOneWidget);
+    expect(find.text('Restore purchases'), findsNothing);
   });
 
   testWidgets('shows the free plan and how many of its 30 entries are used', (
@@ -201,20 +201,6 @@ void main() {
     await pumpScreen(tester);
 
     expect(inPlan(SubscriptionPlan.premium, find.text('₹90')), findsOneWidget);
-  });
-
-  testWidgets('restore reports what it found', (tester) async {
-    store.own(SubscriptionPlan.premium);
-    await pumpScreen(tester);
-
-    await tester.tap(find.text('Restore purchases'));
-    await tester.pumpAndSettle();
-
-    expect(find.text('Subscription restored.'), findsOneWidget);
-    expect(
-      inPlan(SubscriptionPlan.premium, find.text('Current plan')),
-      findsOneWidget,
-    );
   });
 
   group('limit reached sheet', () {

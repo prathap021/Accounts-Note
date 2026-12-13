@@ -99,8 +99,6 @@ abstract class SubscriptionStore {
     bool isUpgrade = true,
   });
 
-  Future<void> restore({required String accountUid});
-
   /// Tells the store the purchase was handled. Google Play refunds a
   /// subscription that is not acknowledged within three days.
   Future<void> complete(StorePurchase purchase);
@@ -190,13 +188,6 @@ class InAppPurchaseSubscriptionStore implements SubscriptionStore {
     }
     return _iap.buyNonConsumable(purchaseParam: param);
   }
-
-  @override
-  Future<void> restore({required String accountUid}) => _iap.restorePurchases(
-    applicationUserName: Platform.isIOS
-        ? appAccountTokenFor(accountUid)
-        : accountUid,
-  );
 
   @override
   Future<void> complete(StorePurchase purchase) async {

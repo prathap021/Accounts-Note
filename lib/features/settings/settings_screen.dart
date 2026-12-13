@@ -398,16 +398,6 @@ class SettingsScreen extends ConsumerWidget {
                       ref.read(appReviewServiceProvider).openStorePage(),
                 ),
               _SettingsTile(
-                icon: Icons.mail_outline_rounded,
-                title: 'Send feedback',
-                subtitle: 'Report a problem or suggest an idea',
-                onTap: () => _openUrl(
-                  context,
-                  'mailto:${AppLinks.supportEmail}'
-                  '?subject=${Uri.encodeComponent('Accounts Note feedback')}',
-                ),
-              ),
-              _SettingsTile(
                 icon: Icons.privacy_tip_outlined,
                 title: 'Privacy policy',
                 subtitle: 'What the app stores, and where',

@@ -129,17 +129,6 @@ class SubscriptionScreen extends ConsumerWidget {
             spacing: AppSpacing.sm,
             runSpacing: AppSpacing.sm,
             children: [
-              OutlinedButton.icon(
-                onPressed: ui.busy ? null : controller.restore,
-                icon: ui.restoring
-                    ? const SizedBox(
-                        width: 16,
-                        height: 16,
-                        child: CircularProgressIndicator(strokeWidth: 2),
-                      )
-                    : const Icon(Icons.restore_rounded),
-                label: const Text('Restore purchases'),
-              ),
               if (status.plan.isPaid && status.platform != null)
                 TextButton.icon(
                   onPressed: () => launchUrl(

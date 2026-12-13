@@ -84,7 +84,7 @@ genhtml coverage/lcov.info -o coverage/html   # needs lcov installed
 | `unit/credit_card_totals_test.dart` | The total for a filter, and each card's spend this month across month boundaries |
 | `unit/models/subscription_test.dart` | Plan prices and daily limits, which states keep a plan (cancelled until it ends; on hold, paused, expired never), parsing the profile, and the App Store account tag matching the backend's |
 | `unit/data/daily_usage_test.dart` | Which local day an entry counts against, the on-device count of entries not yet uploaded, and that each new entry uploads with its day-counter bump |
-| `unit/state/subscription_controller_test.dart` | The daily limit check (free, paid, expired, unsynced entries) and buying: verify-then-acknowledge, upgrades, cancelled and pending payments, refused purchases, restore, unconfirmed purchases picked up at launch |
+| `unit/state/subscription_controller_test.dart` | The daily limit check (free, paid, expired, unsynced entries) and buying: verify-then-acknowledge, upgrades, cancelled and pending payments, refused purchases, unconfirmed purchases picked up at launch |
 | `unit/state/settings_provider_test.dart` | Theme, currency and onboarding persistence |
 | `unit/state/sync_state_test.dart` | The Synced / Syncing / Pending / Failed labels |
 | `unit/email_verification_test.dart` | Who is gated behind verification — email/password yes, Google and Apple never |
@@ -103,7 +103,7 @@ genhtml coverage/lcov.info -o coverage/html   # needs lcov installed
 | `widget/report_period_test.dart` | Reports for any period: the Custom option, cancelling the calendar, a past period with both end days in full, an empty period, and the export format sheet |
 | `unit/report_export_test.dart` | Report files: the period's entries and totals, CSV rows, the Excel summary and transactions sheets, a valid PDF, text the PDF fonts cannot draw |
 | `unit/state/first_sync_test.dart` | When the dashboard shimmers: while the box opens and on a first sign-in until the first sync, but never over data already on the device |
-| `widget/subscription_screen_test.dart` | The plan screen: three plans with prices and limits, status and today's use, subscribe/upgrade labels, no-store notice, restore; and the limit-reached sheet |
+| `widget/subscription_screen_test.dart` | The plan screen: three plans with prices and limits, status and today's use, subscribe/upgrade labels, no-store notice; and the limit-reached sheet |
 | `unit/app_lock_test.dart` | PIN stored only as a salted hash, every launch locks, 5 wrong tries → 30 s wait, relock after 30 s away, fingerprint must work before it is turned on, Forgot PIN dialog above the router |
 | `unit/accounts_test.dart` | Account balances from opening balance, entries and transfers (card charges, deleted entries and closed accounts left out); accounts and transfers through Firestore; the account fields on a transaction |
 | `unit/report_insights_test.dart` | Spending and income by category (adding up to the totals), the trend by day, week or month with empty slices kept, and the Day period |

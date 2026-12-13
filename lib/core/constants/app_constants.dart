@@ -99,9 +99,6 @@ class AppLinks {
   static const deleteAccount =
       'https://accounts-note-4ae3d.web.app/delete-account/';
 
-  /// Where feedback and support requests go.
-  static const supportEmail = 'selflearner.dev@gmail.com';
-
   /// Must match `applicationId` in android/app/build.gradle.kts.
   static const androidPackage = 'com.accountsnote.app';
 

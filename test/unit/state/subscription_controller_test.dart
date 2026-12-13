@@ -359,21 +359,6 @@ void main() {
       },
     );
 
-    test('restore re-verifies what the store holds', () async {
-      store.own(SubscriptionPlan.premium);
-      final controller = await start();
-      await controller.restore();
-      await settle();
-
-      expect(store.restoreCalls, 1);
-      expect(backend.refreshCalls, 1);
-      expect(container.read(currentPlanProvider), SubscriptionPlan.premium);
-      expect(
-        container.read(subscriptionControllerProvider).notice?.message,
-        'Subscription restored.',
-      );
-    });
-
     test('a purchase left unconfirmed is picked up at launch', () async {
       store.own(SubscriptionPlan.premium, acknowledged: false);
       await start();
@@ -393,17 +378,6 @@ void main() {
       await start();
       await settle();
       expect(backend.verified, isEmpty);
-    });
-
-    test('restore with nothing to restore says so', () async {
-      final controller = await start();
-      await controller.restore();
-      await settle();
-
-      expect(
-        container.read(subscriptionControllerProvider).notice?.message,
-        'No active subscription was found for this account.',
-      );
     });
 
     test('a lapsed plan is re-checked with the backend once', () async {

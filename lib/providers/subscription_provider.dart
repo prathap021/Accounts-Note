@@ -226,7 +226,6 @@ class SubscriptionUiState {
 
   /// Monthly or yearly, as chosen on the plan screen.
   final BillingPeriod period;
-  final bool restoring;
   final SubscriptionNotice? notice;
 
   const SubscriptionUiState({
@@ -234,12 +233,11 @@ class SubscriptionUiState {
     this.storeAvailable = false,
     this.products = const {},
     this.purchasing,
-    this.restoring = false,
     this.notice,
     this.period = BillingPeriod.monthly,
   });
 
-  bool get busy => purchasing != null || restoring;
+  bool get busy => purchasing != null;
 
   /// The store's localized price, or the list price in [currency] (rupees
   /// for INR, dollars otherwise) until it has loaded.
@@ -271,7 +269,6 @@ class SubscriptionUiState {
     Map<String, StoreProduct>? products,
     SubscriptionPlan? purchasing,
     bool clearPurchasing = false,
-    bool? restoring,
     SubscriptionNotice? notice,
     BillingPeriod? period,
   }) {
@@ -280,7 +277,6 @@ class SubscriptionUiState {
       storeAvailable: storeAvailable ?? this.storeAvailable,
       products: products ?? this.products,
       purchasing: clearPurchasing ? null : (purchasing ?? this.purchasing),
-      restoring: restoring ?? this.restoring,
       notice: notice ?? this.notice,
       period: period ?? this.period,
     );
@@ -299,7 +295,6 @@ class SubscriptionController extends Notifier<SubscriptionUiState> {
   late SubscriptionStore _store;
   late SubscriptionRepository _backend;
   StreamSubscription<List<StorePurchase>>? _purchases;
-  bool _restoredSomething = false;
   bool _refreshRequested = false;
   bool _periodChosen = false;
 
@@ -417,33 +412,6 @@ class SubscriptionController extends Notifier<SubscriptionUiState> {
     }
   }
 
-  Future<void> restore() async {
-    final uid = ref.read(currentUidProvider);
-    if (uid == null || state.busy) return;
-    state = state.copyWith(restoring: true);
-    _restoredSomething = false;
-    try {
-      if (state.storeAvailable) await _store.restore(accountUid: uid);
-    } catch (e) {
-      appLog('Restore failed: $e');
-    }
-    // Also re-check what the backend has on file. That covers a reinstall
-    // on a device whose store has nothing to re-deliver.
-    final refreshed = await _backend.refresh();
-    state = state.copyWith(restoring: false);
-    if (_restoredSomething) return;
-    final active = ref.read(subscriptionStatusProvider).isActive();
-    refreshed.when(
-      success: (_) => _notify(
-        active
-            ? 'Your subscription is up to date.'
-            : 'No active subscription was found for this account.',
-      ),
-      failure: (_) =>
-          _notify('No active subscription was found for this account.'),
-    );
-  }
-
   Future<void> _onPurchases(List<StorePurchase> purchases) async {
     for (final p in purchases) {
       final plan = SubscriptionPlan.fromProductId(p.productId);
@@ -509,7 +477,6 @@ class SubscriptionController extends Notifier<SubscriptionUiState> {
 
   Future<void> _verify(StorePurchase p, SubscriptionPlan plan) async {
     final restored = p.status == StorePurchaseStatus.restored;
-    if (restored) _restoredSomething = true;
     final result = await _backend.verify(p);
     await result.when(
       success: (_) async {
