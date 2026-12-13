@@ -25,6 +25,10 @@ enum UpdateDecision {
 
   /// A background download already finished; offer the restart.
   readyToInstall,
+
+  /// The user already accepted: Play is downloading or installing it. Ask
+  /// nothing more.
+  downloading,
 }
 
 /// When an update interrupts the user, and how hard.
@@ -46,6 +50,11 @@ class UpdatePolicy {
   }) {
     if (info.installStatus == InstallStatus.downloaded) {
       return UpdateDecision.readyToInstall;
+    }
+    if (info.installStatus == InstallStatus.pending ||
+        info.installStatus == InstallStatus.downloading ||
+        info.installStatus == InstallStatus.installing) {
+      return UpdateDecision.downloading;
     }
     if (info.updateAvailability ==
         UpdateAvailability.developerTriggeredUpdateInProgress) {
@@ -150,6 +159,11 @@ class AppUpdateController extends Notifier<AppUpdateState> {
   StreamSubscription<InstallStatus>? _installSub;
   bool _checkedThisSession = false;
 
+  /// A check, or the Play dialog it opened, is still going. Play's dialog is
+  /// its own screen, so answering it sends the app to the background and back;
+  /// that resume must not open a second dialog.
+  bool _busy = false;
+
   @override
   AppUpdateState build() {
     _client = ref.watch(updateClientProvider);
@@ -194,6 +208,16 @@ class AppUpdateController extends Notifier<AppUpdateState> {
   }
 
   Future<void> _check({required bool userAsked}) async {
+    if (_busy) return;
+    _busy = true;
+    try {
+      await _checkOnce(userAsked: userAsked);
+    } finally {
+      _busy = false;
+    }
+  }
+
+  Future<void> _checkOnce({required bool userAsked}) async {
     state = state.copyWith(phase: UpdatePhase.checking);
     final AppUpdateInfo info;
     try {
@@ -224,6 +248,9 @@ class AppUpdateController extends Notifier<AppUpdateState> {
         );
       case UpdateDecision.readyToInstall:
         state = state.copyWith(phase: UpdatePhase.readyToInstall);
+      case UpdateDecision.downloading:
+        _listenForInstall();
+        state = state.copyWith(phase: UpdatePhase.downloading);
       case UpdateDecision.immediate:
       case UpdateDecision.resumeImmediate:
         final result = await _guard(_client.performImmediateUpdate);
@@ -236,7 +263,7 @@ class AppUpdateController extends Notifier<AppUpdateState> {
     }
   }
 
-  Future<void> _startFlexible() async {
+  void _listenForInstall() {
     _installSub ??= _client.installStatus.listen((status) {
       if (status == InstallStatus.downloaded) {
         state = state.copyWith(phase: UpdatePhase.readyToInstall);
@@ -245,6 +272,10 @@ class AppUpdateController extends Notifier<AppUpdateState> {
         state = state.copyWith(phase: UpdatePhase.idle);
       }
     });
+  }
+
+  Future<void> _startFlexible() async {
+    _listenForInstall();
     state = state.copyWith(phase: UpdatePhase.downloading);
     final result = await _guard(_client.startFlexibleUpdate);
     if (result == AppUpdateResult.userDeniedUpdate) {

@@ -55,6 +55,7 @@ class _FakeUpdates implements UpdateClient {
   AppUpdateResult flexibleResult = AppUpdateResult.success;
   int immediateCalls = 0;
   int flexibleCalls = 0;
+  Completer<AppUpdateResult>? flexibleGate;
   int completeCalls = 0;
   final status = StreamController<InstallStatus>.broadcast();
 
@@ -73,7 +74,7 @@ class _FakeUpdates implements UpdateClient {
   @override
   Future<AppUpdateResult> startFlexibleUpdate() async {
     flexibleCalls++;
-    return flexibleResult;
+    return flexibleGate?.future ?? flexibleResult;
   }
 
   @override
@@ -123,6 +124,16 @@ void main() {
         decide(info(), declined: now.subtract(const Duration(days: 4))),
         UpdateDecision.flexible,
       );
+    });
+
+    test('a download already under way is never asked about again', () {
+      for (final s in [
+        InstallStatus.pending,
+        InstallStatus.downloading,
+        InstallStatus.installing,
+      ]) {
+        expect(decide(info(status: s)), UpdateDecision.downloading);
+      }
     });
 
     test('a finished download is offered for restart', () {
@@ -186,6 +197,34 @@ void main() {
 
       await controller().install();
       expect(updates.completeCalls, 1);
+    });
+
+    test('coming back from the Play dialog does not ask again', () async {
+      // Accepting the dialog backgrounds the app; the resume re-checks while
+      // Play reports the download as started.
+      await controller().checkOnLaunch();
+      expect(updates.flexibleCalls, 1);
+
+      updates.next = info(status: InstallStatus.downloading);
+      await controller().checkOnLaunch();
+      await controller().checkOnLaunch();
+      expect(updates.flexibleCalls, 1);
+      expect(phase(), UpdatePhase.downloading);
+
+      updates.status.add(InstallStatus.downloaded);
+      await Future<void>.delayed(Duration.zero);
+      expect(phase(), UpdatePhase.readyToInstall);
+    });
+
+    test('a resume while the dialog is still open does not stack a second', () async {
+      final gate = Completer<AppUpdateResult>();
+      updates.flexibleGate = gate;
+      final first = controller().checkOnLaunch();
+      await Future<void>.delayed(Duration.zero);
+      await controller().checkOnLaunch();
+      expect(updates.flexibleCalls, 1);
+      gate.complete(AppUpdateResult.success);
+      await first;
     });
 
     test('checks once per session on launch', () async {
