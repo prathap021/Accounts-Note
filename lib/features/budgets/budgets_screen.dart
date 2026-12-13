@@ -614,7 +614,7 @@ class _BudgetFormSheetState extends ConsumerState<_BudgetFormSheet> {
             ),
             const SizedBox(height: AppSpacing.xl),
 
-            // The limit, large and centred.
+            // The limit, large, starting at the leading edge.
             const SectionLabel('Monthly limit'),
             Container(
               padding: const EdgeInsets.symmetric(
@@ -634,7 +634,7 @@ class _BudgetFormSheetState extends ConsumerState<_BudgetFormSheet> {
                 key: const Key('budget-limit'),
                 controller: _limitController,
                 autofocus: true,
-                textAlign: TextAlign.center,
+                textAlign: TextAlign.start,
                 keyboardType:
                     const TextInputType.numberWithOptions(decimal: true),
                 style: theme.textTheme.headlineMedium?.copyWith(
