@@ -5,11 +5,11 @@ import '../../core/theme/app_theme.dart';
 import '../../models/subscription_plan.dart';
 import '../../providers/subscription_provider.dart';
 
-/// Explains that today's allowance for one type is used up, and offers the
-/// plans that raise it.
-Future<void> showDailyLimitReachedSheet(
+/// Explains that the allowance is used up (the Free plan's entries, or a
+/// paid plan's day), and offers the plan that raises it.
+Future<void> showEntryLimitReachedSheet(
   BuildContext context,
-  DailyLimitReached reached,
+  EntryLimitReached reached,
 ) {
   return showModalBottomSheet<void>(
     context: context,
@@ -21,7 +21,7 @@ Future<void> showDailyLimitReachedSheet(
 class _LimitReachedSheet extends StatelessWidget {
   const _LimitReachedSheet({required this.reached});
 
-  final DailyLimitReached reached;
+  final EntryLimitReached reached;
 
   @override
   Widget build(BuildContext context) {
@@ -30,9 +30,17 @@ class _LimitReachedSheet extends StatelessWidget {
     const color = AppColors.warning;
     final best = SubscriptionPlan.premium;
     final canUpgrade = reached.plan != best;
-    final nextStep = canUpgrade
-        ? 'Upgrade for up to ${best.dailyLimit} a day, or add more tomorrow.'
-        : 'You can add more tomorrow.';
+    final free = reached.isFreeAllowance;
+    final title = free ? 'Free entries used up' : 'Daily limit reached';
+    final body = free
+        ? "You've added all ${reached.limit} free entries (income and "
+              'expense together). Upgrade to ${best.title} to keep adding, '
+              'up to ${best.dailyLimit} a day.'
+        : "You've added ${reached.limit} of ${reached.limit} entries "
+              'today (income and expense together) on the '
+              '${reached.plan.title} plan. '
+              '${canUpgrade ? 'Upgrade for up to ${best.dailyLimit} a day, '
+                        'or add more tomorrow.' : 'You can add more tomorrow.'}';
 
     return SafeArea(
       child: SingleChildScrollView(
@@ -56,24 +64,24 @@ class _LimitReachedSheet extends StatelessWidget {
               child: const Icon(Icons.hourglass_bottom_rounded, color: color),
             ),
             const SizedBox(height: AppSpacing.lg),
-            Text('Daily limit reached', style: theme.textTheme.titleLarge),
+            Text(title, style: theme.textTheme.titleLarge),
             const SizedBox(height: AppSpacing.sm),
             Text(
-              "You've added ${reached.limit} of ${reached.limit} entries "
-              'today (income and expense together) on the '
-              '${reached.plan.title} plan. $nextStep',
+              body,
               style: theme.textTheme.bodyMedium?.copyWith(
                 color: scheme.onSurfaceVariant,
                 height: 1.4,
               ),
             ),
-            const SizedBox(height: AppSpacing.sm),
-            Text(
-              'Your allowance resets at midnight.',
-              style: theme.textTheme.bodySmall?.copyWith(
-                color: scheme.onSurfaceVariant,
+            if (!free) ...[
+              const SizedBox(height: AppSpacing.sm),
+              Text(
+                'Your allowance resets at midnight.',
+                style: theme.textTheme.bodySmall?.copyWith(
+                  color: scheme.onSurfaceVariant,
+                ),
               ),
-            ),
+            ],
             const SizedBox(height: AppSpacing.xl),
             if (canUpgrade)
               SizedBox(

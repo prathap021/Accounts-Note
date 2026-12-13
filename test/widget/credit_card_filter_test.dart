@@ -229,6 +229,34 @@ void main() {
 
     expectTotal('TOTAL SPENT', '₹1,350.00', '2 transactions');
   });
+
+  testWidgets('a long ledger loads 50 at a time as the list is scrolled', (
+    tester,
+  ) async {
+    // 120 more, 5 a day, before the card entries.
+    final older = [
+      for (var i = 0; i < 120; i++)
+        txFixture(
+          id: 'old-$i',
+          date: DateTime(2026, 8, 31, 20).subtract(Duration(days: i ~/ 5)),
+        ),
+    ];
+    await pumpActivity(tester, extra: older);
+    final list = find.byType(Scrollable).first;
+
+    expect(find.byKey(const Key('activity-loading-more')), findsNothing,
+        reason: 'not built until the end of the page comes near');
+    expect(find.byKey(const Key('activity-end')), findsNothing);
+
+    // Scroll to the end, loading pages on the way, until everything is in.
+    for (var i = 0; i < 40; i++) {
+      if (find.byKey(const Key('activity-end')).evaluate().isNotEmpty) break;
+      await tester.drag(list, const Offset(0, -1500));
+      await tester.pumpAndSettle();
+    }
+    expect(find.text('All 124 entries shown'), findsOneWidget);
+    expect(find.byKey(const Key('activity-loading-more')), findsNothing);
+  });
 }
 
 /// Serves a fixed ledger from memory.

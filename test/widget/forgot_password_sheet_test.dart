@@ -65,7 +65,8 @@ void main() {
       await tester.tap(find.text('Send reset link'));
       await tester.pumpAndSettle();
 
-      expect(find.text('Enter a valid email'), findsOneWidget);
+      expect(find.text('Enter a valid email, like name@gmail.com'),
+          findsOneWidget);
       expect(find.text('Check your inbox'), findsNothing,
           reason: 'an invalid address must not reach the confirmation screen');
     });
@@ -74,7 +75,7 @@ void main() {
       await pumpSheet(tester);
       await tester.tap(find.text('Send reset link'));
       await tester.pumpAndSettle();
-      expect(find.text('Enter a valid email'), findsOneWidget);
+      expect(find.text('Enter your email address'), findsOneWidget);
     });
   });
 

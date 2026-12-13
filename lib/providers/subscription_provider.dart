@@ -31,7 +31,7 @@ final subscriptionStatusProvider = Provider<SubscriptionStatus>((ref) {
       SubscriptionStatus.none;
 });
 
-/// The plan whose daily limits apply now.
+/// The plan whose limits apply now.
 final currentPlanProvider = Provider<SubscriptionPlan>((ref) {
   return ref.watch(subscriptionStatusProvider).effectivePlan();
 });
@@ -83,38 +83,69 @@ final todayUsageProvider = Provider<DailyUsage>((ref) {
   return server + ref.read(dailyUsageStoreProvider).unsynced(uid, day);
 });
 
-/// The user tried to add past today's allowance for [type].
-/// The user tried to add past today's allowance. [type] is what they were
-/// adding; the limit itself covers income and expense together.
-class DailyLimitReached extends AppFailure {
+/// The server's count of every entry the account has ever added.
+final serverLifetimeUsageProvider = StreamProvider<DailyUsage>((ref) {
+  final uid = ref.watch(currentUidProvider);
+  if (uid == null) {
+    return Stream.value(
+      const DailyUsage(day: FirestoreCollections.lifetimeUsage),
+    );
+  }
+  return ref.watch(transactionRepositoryProvider).watchLifetimeUsage(uid);
+});
+
+/// Every entry the account has ever added: the server's count plus entries
+/// this device has added that have not been uploaded yet. What the Free
+/// plan's allowance counts.
+final lifetimeUsageProvider = Provider<DailyUsage>((ref) {
+  ref.watch(_localUsageChangesProvider);
+  final server =
+      ref.watch(serverLifetimeUsageProvider).asData?.value ??
+      const DailyUsage(day: FirestoreCollections.lifetimeUsage);
+  final uid = ref.watch(currentUidProvider);
+  if (uid == null) return server;
+  return server + ref.read(dailyUsageStoreProvider).unsyncedTotal(uid);
+});
+
+/// The user tried to add past their allowance: the Free plan's
+/// [SubscriptionPlan.freeEntries] in total, or a paid plan's daily limit.
+/// [type] is what they were adding; the limit itself covers income and
+/// expense together.
+class EntryLimitReached extends AppFailure {
   final TransactionType type;
   final SubscriptionPlan plan;
   final int limit;
 
-  DailyLimitReached({
+  EntryLimitReached({
     required this.type,
     required this.plan,
     required this.limit,
   }) : super(
-         "You've reached today's limit of $limit entries.",
-         code: 'daily-limit',
+         plan.isPaid
+             ? "You've reached today's limit of $limit entries."
+             : "You've used all $limit free entries.",
+         code: 'entry-limit',
        );
+
+  /// The Free plan's allowance, which never resets: only buying a plan
+  /// lets the user add more.
+  bool get isFreeAllowance => !plan.isPaid;
 }
 
-/// Decides whether one more entry of a type fits in today's allowance.
+/// Decides whether one more entry fits in the user's allowance.
 ///
 /// This is the app's own check, made before anything is saved, so the user
 /// hears about the limit at once and offline. The security rules make the
 /// same check on upload and are what actually hold the line.
-class DailyLimitChecker {
-  DailyLimitChecker(this._ref);
+class EntryLimitChecker {
+  EntryLimitChecker(this._ref);
 
   final Ref _ref;
 
   static const _waitForServer = Duration(seconds: 3);
 
   /// Null when another entry is allowed.
-  Future<DailyLimitReached?> check(TransactionType type) async {
+  Future<EntryLimitReached?> check(TransactionType type) async {
     final uid = _ref.read(currentUidProvider);
     if (uid == null) return null;
 
@@ -138,31 +169,39 @@ class DailyLimitChecker {
     }
     final plan = status.effectivePlan();
 
+    // Free counts every entry the account has ever added; a paid plan
+    // counts today's. Either way one allowance covers income and expense.
+    final repo = _ref.read(transactionRepositoryProvider);
+    final usageStore = _ref.read(dailyUsageStoreProvider);
     final day = todayKey();
+    final (serverUsage, local, limit) = plan.isPaid
+        ? (
+            repo.watchUsage(uid, day),
+            usageStore.unsynced(uid, day),
+            plan.dailyLimit,
+          )
+        : (
+            repo.watchLifetimeUsage(uid),
+            usageStore.unsyncedTotal(uid),
+            SubscriptionPlan.freeEntries,
+          );
     DailyUsage server;
     try {
-      server = await _ref
-          .read(transactionRepositoryProvider)
-          .watchUsage(uid, day)
-          .first
-          .timeout(_waitForServer);
+      server = await serverUsage.first.timeout(_waitForServer);
     } catch (_) {
       // Offline with nothing cached: the device's own count still applies.
       server = DailyUsage(day: day);
     }
-    final local = _ref.read(dailyUsageStoreProvider).unsynced(uid, day);
 
-    // One allowance for income and expense together.
     final used = server.total + local.total;
-    final limit = plan.dailyLimit;
     return used >= limit
-        ? DailyLimitReached(type: type, plan: plan, limit: limit)
+        ? EntryLimitReached(type: type, plan: plan, limit: limit)
         : null;
   }
 }
 
-final dailyLimitCheckerProvider = Provider<DailyLimitChecker>((ref) {
-  return DailyLimitChecker(ref);
+final entryLimitCheckerProvider = Provider<EntryLimitChecker>((ref) {
+  return EntryLimitChecker(ref);
 });
 
 /// A one-off message for the plan screen to show.

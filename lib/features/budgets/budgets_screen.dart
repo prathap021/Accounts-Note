@@ -3,6 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:intl/intl.dart';
 
 import '../../core/constants/app_constants.dart';
+import '../../core/constants/category_icons.dart';
 import '../../core/theme/app_theme.dart';
 import '../../core/theme/responsive.dart';
 import '../../core/utils/currency_formatter.dart';
@@ -10,6 +11,7 @@ import '../../models/budget_model.dart';
 import '../../providers/budget_provider.dart';
 import '../../providers/category_provider.dart';
 import '../../providers/settings_provider.dart';
+import '../../widgets/app_refresh_indicator.dart';
 
 String _periodLabel(String period) {
   try {
@@ -73,7 +75,7 @@ class BudgetsScreen extends ConsumerWidget {
         icon: const Icon(Icons.add_rounded),
         label: const Text('New budget'),
       ),
-      body: RefreshIndicator(
+      body: AppRefreshIndicator(
         color: AppColors.primary,
         onRefresh: () async => ref.invalidate(budgetProgressProvider),
         child: CustomScrollView(
@@ -186,6 +188,8 @@ class BudgetsScreen extends ConsumerWidget {
       // Over the whole app, bottom bar included, not just this tab.
       useRootNavigator: true,
       isScrollControlled: true,
+      // Many categories make it tall; keep it below the status bar.
+      useSafeArea: true,
       builder: (_) => const _BudgetFormSheet(),
     );
   }
@@ -476,12 +480,18 @@ class _BudgetFormSheetState extends ConsumerState<_BudgetFormSheet> {
         ref.watch(categoriesStreamProvider(TransactionType.expense));
     final period = ref.watch(currentPeriodProvider);
     final currency = ref.watch(settingsProvider.select((s) => s.currency));
+    final limit = double.tryParse(_limitController.text.trim());
+    final alertAt = limit != null && limit > 0
+        ? CurrencyFormatter.format(
+            limit * _threshold / 100,
+            currencyCode: currency,
+          )
+        : null;
 
     return Padding(
       padding: EdgeInsets.only(
         left: AppSpacing.xl,
         right: AppSpacing.xl,
-        top: AppSpacing.sm,
         bottom: MediaQuery.viewInsetsOf(context).bottom + AppSpacing.xl,
       ),
       child: SingleChildScrollView(
@@ -489,86 +499,358 @@ class _BudgetFormSheetState extends ConsumerState<_BudgetFormSheet> {
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            Text('New budget', style: theme.textTheme.titleLarge),
-            const SizedBox(height: AppSpacing.xs),
-            Text(
-              'Applies to ${_periodLabel(period)}',
-              style: theme.textTheme.bodySmall?.copyWith(
-                color: scheme.onSurfaceVariant,
-              ),
+            // Header: what this is, and the month it covers.
+            Row(
+              children: [
+                Container(
+                  width: 48,
+                  height: 48,
+                  decoration: BoxDecoration(
+                    gradient: const LinearGradient(
+                      begin: Alignment.topLeft,
+                      end: Alignment.bottomRight,
+                      colors: [AppColors.primary, Color(0xFF14B8A6)],
+                    ),
+                    borderRadius: BorderRadius.circular(AppRadii.control),
+                  ),
+                  child: const Icon(
+                    Icons.savings_rounded,
+                    color: Colors.white,
+                  ),
+                ),
+                const SizedBox(width: AppSpacing.md),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text('New budget', style: theme.textTheme.titleLarge),
+                      const SizedBox(height: 2),
+                      Text(
+                        'Set a spending limit for the month',
+                        style: theme.textTheme.bodySmall?.copyWith(
+                          color: scheme.onSurfaceVariant,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+                Container(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 10,
+                    vertical: 6,
+                  ),
+                  decoration: BoxDecoration(
+                    color: AppColors.primary.withValues(alpha: 0.10),
+                    borderRadius: BorderRadius.circular(AppRadii.pill),
+                  ),
+                  child: Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      const Icon(
+                        Icons.calendar_month_rounded,
+                        size: 14,
+                        color: AppColors.primary,
+                      ),
+                      const SizedBox(width: 4),
+                      Text(
+                        _periodLabel(period),
+                        style: theme.textTheme.labelSmall?.copyWith(
+                          color: AppColors.primary,
+                          fontWeight: FontWeight.w800,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ],
             ),
             const SizedBox(height: AppSpacing.xl),
-            const SectionLabel('Category'),
+
+            // What the budget covers: everything, or one category.
+            const SectionLabel('Budget for'),
             categoriesAsync.when(
-              data: (categories) => DropdownButtonFormField<String?>(
-                initialValue: _categoryId,
-                decoration: const InputDecoration(
-                  prefixIcon: Icon(Icons.sell_outlined),
-                ),
-                items: [
-                  const DropdownMenuItem(
-                    value: null,
-                    child: Text('Overall monthly budget'),
+              data: (categories) => Wrap(
+                spacing: AppSpacing.sm,
+                runSpacing: AppSpacing.sm,
+                children: [
+                  _ScopeChip(
+                    key: const Key('budget-scope-overall'),
+                    icon: Icons.donut_large_rounded,
+                    color: AppColors.primary,
+                    label: 'Overall',
+                    selected: _categoryId == null,
+                    onTap: () => setState(() {
+                      _categoryId = null;
+                      _categoryName = null;
+                    }),
                   ),
                   for (final c in categories)
-                    DropdownMenuItem(value: c.id, child: Text(c.name)),
+                    _ScopeChip(
+                      icon: iconFor(c.icon),
+                      color: categoryColor(c.color),
+                      label: c.name,
+                      selected: _categoryId == c.id,
+                      onTap: () => setState(() {
+                        _categoryId = c.id;
+                        _categoryName = c.name;
+                      }),
+                    ),
                 ],
-                onChanged: (id) {
-                  setState(() {
-                    _categoryId = id;
-                    _categoryName = id == null
-                        ? null
-                        : categories.firstWhere((c) => c.id == id).name;
-                  });
-                },
               ),
               loading: () => const LinearProgressIndicator(),
               error: (e, st) => const SizedBox.shrink(),
             ),
-            const SizedBox(height: AppSpacing.xl),
-            const SectionLabel('Monthly limit'),
-            TextField(
-              controller: _limitController,
-              autofocus: true,
-              keyboardType: const TextInputType.numberWithOptions(decimal: true),
-              style: theme.textTheme.headlineSmall,
-              decoration: InputDecoration(
-                hintText: '0',
-                errorText: _error,
-                prefixText: '${CurrencyFormatter.symbolFor(currency)} ',
-                prefixStyle: theme.textTheme.headlineSmall?.copyWith(
+            const SizedBox(height: AppSpacing.sm),
+            Padding(
+              padding: const EdgeInsets.only(left: AppSpacing.sm),
+              child: Text(
+                _categoryId == null
+                    ? 'Covers all your spending this month.'
+                    : 'Covers spending in $_categoryName only.',
+                style: theme.textTheme.bodySmall?.copyWith(
                   color: scheme.onSurfaceVariant,
                 ),
               ),
-              onChanged: (_) {
-                if (_error != null) setState(() => _error = null);
-              },
             ),
             const SizedBox(height: AppSpacing.xl),
-            SectionLabel('Alert me at ${_threshold.toStringAsFixed(0)}%'),
-            Slider(
-              value: _threshold,
-              min: 50,
-              max: 100,
-              divisions: 10,
-              label: '${_threshold.toStringAsFixed(0)}%',
-              onChanged: (v) => setState(() => _threshold = v),
+
+            // The limit, large and centred.
+            const SectionLabel('Monthly limit'),
+            Container(
+              padding: const EdgeInsets.symmetric(
+                horizontal: AppSpacing.lg,
+                vertical: AppSpacing.md,
+              ),
+              decoration: BoxDecoration(
+                color: scheme.surfaceContainerHigh.withValues(alpha: 0.6),
+                borderRadius: BorderRadius.circular(AppRadii.card),
+                border: Border.all(
+                  color: _error != null
+                      ? scheme.error
+                      : scheme.outlineVariant.withValues(alpha: 0.6),
+                ),
+              ),
+              child: TextField(
+                key: const Key('budget-limit'),
+                controller: _limitController,
+                autofocus: true,
+                textAlign: TextAlign.center,
+                keyboardType:
+                    const TextInputType.numberWithOptions(decimal: true),
+                style: theme.textTheme.headlineMedium?.copyWith(
+                  fontWeight: FontWeight.w800,
+                ),
+                decoration: InputDecoration(
+                  hintText: '0',
+                  border: InputBorder.none,
+                  enabledBorder: InputBorder.none,
+                  focusedBorder: InputBorder.none,
+                  filled: false,
+                  prefixText: '${CurrencyFormatter.symbolFor(currency)} ',
+                  prefixStyle: theme.textTheme.headlineMedium?.copyWith(
+                    color: scheme.onSurfaceVariant,
+                    fontWeight: FontWeight.w700,
+                  ),
+                ),
+                onChanged: (_) => setState(() => _error = null),
+              ),
             ),
-            const SizedBox(height: AppSpacing.lg),
-            FilledButton(
-              onPressed: _saving ? null : _save,
-              child: _saving
-                  ? SizedBox(
-                      height: 20,
-                      width: 20,
-                      child: CircularProgressIndicator(
-                        strokeWidth: 2,
-                        color: scheme.onPrimary,
+            if (_error != null)
+              Padding(
+                padding: const EdgeInsets.only(
+                  left: AppSpacing.sm,
+                  top: AppSpacing.xs,
+                ),
+                child: Text(
+                  _error!,
+                  style: theme.textTheme.bodySmall?.copyWith(
+                    color: scheme.error,
+                  ),
+                ),
+              ),
+            const SizedBox(height: AppSpacing.xl),
+
+            // When to warn, with the amount that means.
+            Container(
+              padding: const EdgeInsets.fromLTRB(
+                AppSpacing.lg,
+                AppSpacing.lg,
+                AppSpacing.lg,
+                AppSpacing.sm,
+              ),
+              decoration: BoxDecoration(
+                color: AppColors.warning.withValues(alpha: 0.08),
+                borderRadius: BorderRadius.circular(AppRadii.card),
+              ),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Row(
+                    children: [
+                      Container(
+                        width: 36,
+                        height: 36,
+                        decoration: BoxDecoration(
+                          color: AppColors.warning.withValues(alpha: 0.15),
+                          borderRadius: BorderRadius.circular(12),
+                        ),
+                        child: const Icon(
+                          Icons.notifications_active_rounded,
+                          size: 20,
+                          color: AppColors.warning,
+                        ),
                       ),
-                    )
-                  : const Text('Save budget'),
+                      const SizedBox(width: AppSpacing.md),
+                      Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text('Alert me', style: theme.textTheme.titleSmall),
+                            Text(
+                              alertAt == null
+                                  ? 'When spending reaches this share'
+                                  : 'When spending reaches $alertAt',
+                              style: theme.textTheme.bodySmall?.copyWith(
+                                color: scheme.onSurfaceVariant,
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                      Text(
+                        '${_threshold.toStringAsFixed(0)}%',
+                        style: theme.textTheme.titleLarge?.copyWith(
+                          color: AppColors.warning,
+                          fontWeight: FontWeight.w800,
+                        ),
+                      ),
+                    ],
+                  ),
+                  SliderTheme(
+                    data: SliderTheme.of(context).copyWith(
+                      activeTrackColor: AppColors.warning,
+                      thumbColor: AppColors.warning,
+                      inactiveTrackColor:
+                          AppColors.warning.withValues(alpha: 0.2),
+                      overlayColor: AppColors.warning.withValues(alpha: 0.12),
+                      trackHeight: 6,
+                    ),
+                    child: Slider(
+                      value: _threshold,
+                      min: 50,
+                      max: 100,
+                      divisions: 10,
+                      label: '${_threshold.toStringAsFixed(0)}%',
+                      onChanged: (v) => setState(() => _threshold = v),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+            const SizedBox(height: AppSpacing.xl),
+            SizedBox(
+              height: 54,
+              child: FilledButton.icon(
+                onPressed: _saving ? null : _save,
+                style: FilledButton.styleFrom(
+                  shape: RoundedRectangleBorder(
+                    borderRadius: BorderRadius.circular(AppRadii.control),
+                  ),
+                ),
+                icon: _saving
+                    ? SizedBox(
+                        height: 20,
+                        width: 20,
+                        child: CircularProgressIndicator(
+                          strokeWidth: 2,
+                          color: scheme.onPrimary,
+                        ),
+                      )
+                    : const Icon(Icons.check_rounded),
+                label: const Text('Save budget'),
+              ),
             ),
           ],
+        ),
+      ),
+    );
+  }
+}
+
+/// One choice of what a budget covers: everything, or a category, with its
+/// own icon and colour. Filled in that colour when chosen.
+class _ScopeChip extends StatelessWidget {
+  const _ScopeChip({
+    super.key,
+    required this.icon,
+    required this.color,
+    required this.label,
+    required this.selected,
+    required this.onTap,
+  });
+
+  final IconData icon;
+  final Color color;
+  final String label;
+  final bool selected;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final scheme = theme.colorScheme;
+    final radius = BorderRadius.circular(AppRadii.pill);
+
+    return Semantics(
+      button: true,
+      selected: selected,
+      child: Material(
+        color: Colors.transparent,
+        child: InkWell(
+          onTap: onTap,
+          borderRadius: radius,
+          child: AnimatedContainer(
+            duration: const Duration(milliseconds: 180),
+            curve: Curves.easeOut,
+            padding: const EdgeInsets.fromLTRB(6, 6, 14, 6),
+            decoration: BoxDecoration(
+              color: selected
+                  ? color.withValues(alpha: 0.14)
+                  : scheme.surfaceContainerHigh.withValues(alpha: 0.5),
+              borderRadius: radius,
+              border: Border.all(
+                color: selected ? color : Colors.transparent,
+                width: 1.5,
+              ),
+            ),
+            child: Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                AnimatedContainer(
+                  duration: const Duration(milliseconds: 180),
+                  width: 28,
+                  height: 28,
+                  decoration: BoxDecoration(
+                    color: selected ? color : color.withValues(alpha: 0.14),
+                    shape: BoxShape.circle,
+                  ),
+                  child: Icon(
+                    selected ? Icons.check_rounded : icon,
+                    size: 16,
+                    color: selected ? Colors.white : color,
+                  ),
+                ),
+                const SizedBox(width: AppSpacing.sm),
+                Text(
+                  label,
+                  style: theme.textTheme.labelLarge?.copyWith(
+                    fontWeight: selected ? FontWeight.w800 : FontWeight.w600,
+                    color: selected ? color : scheme.onSurface,
+                  ),
+                ),
+              ],
+            ),
+          ),
         ),
       ),
     );

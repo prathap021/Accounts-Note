@@ -5,7 +5,6 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:image_picker/image_picker.dart';
-import 'package:intl/intl.dart';
 import 'package:url_launcher/url_launcher.dart';
 
 
@@ -646,7 +645,6 @@ class _PlanStrip extends StatelessWidget {
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final look = planLook(plan);
-    final limit = NumberFormat.decimalPattern().format(plan.monthlyLimit);
     final radius = BorderRadius.circular(AppRadii.card);
     final soft = Colors.white.withValues(alpha: 0.8);
 
@@ -697,7 +695,7 @@ class _PlanStrip extends StatelessWidget {
                       ),
                       const SizedBox(height: 2),
                       Text(
-                        '$limit entries a month',
+                        plan.allowanceLabel,
                         style: theme.textTheme.bodySmall?.copyWith(color: soft),
                       ),
                     ],

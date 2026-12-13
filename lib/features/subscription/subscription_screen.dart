@@ -25,7 +25,10 @@ class SubscriptionScreen extends ConsumerWidget {
     final ui = ref.watch(subscriptionControllerProvider);
     final status = ref.watch(subscriptionStatusProvider);
     final plan = ref.watch(currentPlanProvider);
-    final usage = ref.watch(todayUsageProvider);
+    // Free counts every entry ever added; a paid plan counts today's.
+    final usage = plan.isPaid
+        ? ref.watch(todayUsageProvider)
+        : ref.watch(lifetimeUsageProvider);
     final currency = ref.watch(settingsProvider.select((s) => s.currency));
     final controller = ref.read(subscriptionControllerProvider.notifier);
 
@@ -78,11 +81,7 @@ class SubscriptionScreen extends ConsumerWidget {
                 for (final p in BillingPeriod.values)
                   ButtonSegment(
                     value: p,
-                    label: Text(
-                      p == BillingPeriod.yearly
-                          ? 'Yearly · ${SubscriptionPlan.yearlyOffer}'
-                          : p.label,
-                    ),
+                    label: Text(p.label),
                   ),
               ],
               selected: {ui.period},
@@ -118,8 +117,9 @@ class SubscriptionScreen extends ConsumerWidget {
             const SizedBox(height: AppSpacing.md),
           ],
           Text(
-            'Free: ${_count(SubscriptionPlan.free.monthlyLimit)} transactions '
-            'a month, income or expense in any mix.',
+            'Free: ${SubscriptionPlan.freeEntries} entries in total, income '
+            'or expense in any mix. After that, Premium is needed to keep '
+            'adding.',
             style: Theme.of(context).textTheme.bodySmall?.copyWith(
               color: Theme.of(context).colorScheme.onSurfaceVariant,
             ),
@@ -237,7 +237,7 @@ class _StatusCard extends StatelessWidget {
     final look = planLook(plan);
     const onHero = Colors.white;
     final soft = Colors.white.withValues(alpha: 0.78);
-    final limit = plan.dailyLimit;
+    final limit = plan.isPaid ? plan.dailyLimit : SubscriptionPlan.freeEntries;
     final used = usage.total > limit ? limit : usage.total;
     final share = limit == 0 ? 1.0 : used / limit;
 
@@ -303,7 +303,8 @@ class _StatusCard extends StatelessWidget {
             style: theme.textTheme.bodyMedium?.copyWith(color: soft),
           ),
           const SizedBox(height: AppSpacing.lg),
-          // Today's allowance on a frosted panel.
+          // The allowance on a frosted panel: today's on a paid plan, the
+          // free entries in total on Free.
           Container(
             padding: const EdgeInsets.all(AppSpacing.lg),
             decoration: BoxDecoration(
@@ -318,7 +319,7 @@ class _StatusCard extends StatelessWidget {
                   children: [
                     Expanded(
                       child: Text(
-                        'Today',
+                        plan.isPaid ? 'Today' : 'Free entries used',
                         style: theme.textTheme.titleSmall?.copyWith(
                           color: onHero,
                           fontWeight: FontWeight.w800,

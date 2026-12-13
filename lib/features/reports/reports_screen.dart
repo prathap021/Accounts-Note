@@ -680,32 +680,6 @@ class _ReportBody extends StatelessWidget {
             onTap: (c) => onCategoryTap(c, TransactionType.expense),
           ),
         ],
-        if (insights.trend.length > 1) ...[
-          const SizedBox(height: AppSpacing.xxl),
-          SectionHeader(
-            title: 'Trend',
-            subtitle: switch (insights.bucket) {
-              TrendBucket.day => 'Day by day',
-              TrendBucket.week => 'Week by week',
-              TrendBucket.month => 'Month by month',
-            },
-          ),
-          const SizedBox(height: AppSpacing.md),
-          TrendChartCard(points: insights.trend, currency: currency),
-        ],
-        if (insights.earning.isNotEmpty) ...[
-          const SizedBox(height: AppSpacing.xxl),
-          const SectionHeader(title: 'Income by category'),
-          const SizedBox(height: AppSpacing.md),
-          CategoryBreakdownCard(
-            key: const Key('report-earning'),
-            totals: insights.earning,
-            currency: currency,
-            showChart: false,
-            color: AppColors.income,
-            onTap: (c) => onCategoryTap(c, TransactionType.income),
-          ),
-        ],
       ],
     );
   }

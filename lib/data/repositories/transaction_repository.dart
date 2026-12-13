@@ -173,14 +173,16 @@ class TransactionRepository {
     }
   }
 
-  /// Uploads a new entry together with the bump to its day's counter.
+  /// Uploads a new entry together with the bumps to its day's counter and
+  /// the account's lifetime counter.
   ///
-  /// The two go in one batch because the security rules accept a new
-  /// transaction only when the same write moves
-  /// `users/{uid}/usage/{day}` up by exactly one for its type, names this
-  /// entry as `lastTxId`, and stays within the plan's daily limit. Anything
-  /// else — a create without the bump, two creates on one bump, a counter
-  /// past the limit — is refused as a whole.
+  /// The three go in one batch because the security rules accept a new
+  /// transaction only when the same write moves both
+  /// `users/{uid}/usage/{day}` and `users/{uid}/usage/lifetime` up by
+  /// exactly one for its type, names this entry as `lastTxId` on each, and
+  /// stays within the plan's limit (the lifetime total on Free, the day's
+  /// on a paid plan). Anything else — a create without the bumps, two
+  /// creates on one bump, a counter past the limit — is refused as a whole.
   ///
   /// Replaying this after a lost acknowledgement finds the document already
   /// there, which the rules treat as an update. The counter still moves by
@@ -189,16 +191,21 @@ class TransactionRepository {
   Future<void> createTransactionCounted(String uid, TransactionModel tx) async {
     final offset = tx.usageTzOffsetMinutes;
     final toSave = tx.copyWith(createdTzOffsetMinutes: offset);
-    final usageRef = _firestore.doc(FirestorePaths.usageDay(uid, tx.usageDay));
+    final bump = {
+      tx.type.name: FieldValue.increment(1),
+      'lastTxId': tx.id,
+      'updatedAt': FieldValue.serverTimestamp(),
+    };
     final batch = _firestore.batch()
       ..set(_col(uid).doc(tx.id), toSave.toMap(), SetOptions(merge: true))
       ..set(
-        usageRef,
-        {
-          tx.type.name: FieldValue.increment(1),
-          'lastTxId': tx.id,
-          'updatedAt': FieldValue.serverTimestamp(),
-        },
+        _firestore.doc(FirestorePaths.usageDay(uid, tx.usageDay)),
+        bump,
+        SetOptions(merge: true),
+      )
+      ..set(
+        _firestore.doc(FirestorePaths.usageLifetime(uid)),
+        bump,
         SetOptions(merge: true),
       );
     await batch.commit();
@@ -212,6 +219,11 @@ class TransactionRepository {
         .snapshots()
         .map((snap) => DailyUsage.fromMap(day, snap.data()));
   }
+
+  /// The server's count of every entry the account has ever uploaded, from
+  /// any device. Emits from the local Firestore cache first.
+  Stream<DailyUsage> watchLifetimeUsage(String uid) =>
+      watchUsage(uid, FirestoreCollections.lifetimeUsage);
 
   Future<Result<void>> updateTransaction(
     String uid,

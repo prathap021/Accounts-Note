@@ -13,6 +13,8 @@ import 'package:accounts_note/data/repositories/offline_transaction_repository.d
 import 'package:accounts_note/data/repositories/transaction_repository.dart';
 import 'package:accounts_note/models/transaction_model.dart';
 
+import '../../support/fixtures.dart' show testLedgerKey;
+
 /// Connectivity we can flip at will.
 class FakeConnectivity implements Connectivity {
   final _controller = StreamController<List<ConnectivityResult>>.broadcast();
@@ -85,7 +87,7 @@ void main() {
   setUp(() async {
     tempDir = await Directory.systemTemp.createTemp('hive_sync_test');
     Hive.init(tempDir.path);
-    store = TransactionLocalStore();
+    store = TransactionLocalStore(key: testLedgerKey);
     await store.open(uid);
     firestore = FakeFirebaseFirestore();
     connectivity = FakeConnectivity();

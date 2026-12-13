@@ -2,6 +2,7 @@ import 'dart:io';
 
 import 'package:fake_cloud_firestore/fake_cloud_firestore.dart';
 import 'package:hive_ce/hive.dart';
+import 'package:accounts_note/data/local/local_ledger_key.dart';
 import 'package:accounts_note/core/constants/app_constants.dart';
 import 'package:accounts_note/data/local/transaction_local_store.dart';
 import 'package:accounts_note/models/budget_model.dart';
@@ -145,7 +146,7 @@ class HiveHarness {
   Future<void> setUp({String uid = testUid}) async {
     dir = await Directory.systemTemp.createTemp('hive_test');
     Hive.init(dir.path);
-    store = TransactionLocalStore();
+    store = TransactionLocalStore(key: testLedgerKey);
     await store.open(uid);
   }
 
@@ -169,3 +170,15 @@ Future<void> seedCloudTransactions(
         .set(t.toMap());
   }
 }
+
+/// A fixed key for the encrypted ledger, in place of the platform's secure
+/// storage, which tests do not have.
+class FixedLedgerKey implements LocalLedgerKey {
+  const FixedLedgerKey([this.byte = 7]);
+  final int byte;
+
+  @override
+  Future<List<int>> load() async => List<int>.filled(32, byte);
+}
+
+const testLedgerKey = FixedLedgerKey();

@@ -920,10 +920,10 @@ class _AddEditTransactionScreenState
       Navigator.of(context).pop();
     } else {
       final err = ref.read(transactionActionsProvider);
-      if (err is AsyncError && err.error is DailyLimitReached) {
-        await showDailyLimitReachedSheet(
+      if (err is AsyncError && err.error is EntryLimitReached) {
+        await showEntryLimitReachedSheet(
           context,
-          err.error as DailyLimitReached,
+          err.error as EntryLimitReached,
         );
         return;
       }

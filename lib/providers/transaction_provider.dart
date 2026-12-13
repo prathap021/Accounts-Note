@@ -23,23 +23,14 @@ class _TransactionFilterNotifier extends Notifier<TransactionFilter> {
 
   void update(TransactionFilter filter) => state = filter;
 
-  /// Drops the typed search and keeps every other filter. Activity calls it
-  /// when the user leaves the tab, so coming back starts from the full list
-  /// rather than a stale search box.
-  void clearSearch() {
+  /// Drops the search and every filter. Activity calls it when the user
+  /// leaves the tab, so coming back starts from the full list rather than
+  /// a stale search, or the Income / Expense view the dashboard opened.
+  void clearAll() {
     // Called just after Activity closes, which may be because the whole app
     // is going away (sign-out, tests tearing down).
-    if (!ref.mounted) return;
-    final f = state;
-    if (f.searchQuery == null || f.searchQuery!.isEmpty) return;
-    state = TransactionFilter(
-      startDate: f.startDate,
-      endDate: f.endDate,
-      type: f.type,
-      categoryId: f.categoryId,
-      paymentMethod: f.paymentMethod,
-      creditCardId: f.creditCardId,
-    );
+    if (!ref.mounted || state.isEmpty) return;
+    state = const TransactionFilter();
   }
 }
 
@@ -88,12 +79,12 @@ class TransactionActionsNotifier extends Notifier<AsyncValue<void>> {
     return const AsyncData(null);
   }
 
-  /// Refuses with [DailyLimitReached] as the error when today's allowance for
+  /// Refuses with [EntryLimitReached] as the error when today's allowance for
   /// the entry's type is used up, so the form can offer an upgrade.
   Future<bool> addTransaction(TransactionModel tx) async {
     if (_uid == null) return false;
     state = const AsyncLoading();
-    final blocked = await ref.read(dailyLimitCheckerProvider).check(tx.type);
+    final blocked = await ref.read(entryLimitCheckerProvider).check(tx.type);
     if (blocked != null) {
       state = AsyncError(blocked, StackTrace.current);
       return false;

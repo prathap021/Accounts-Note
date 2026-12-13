@@ -114,18 +114,31 @@ service cloud.firestore {
         .hasAny(subscriptionFields());
     }
 
-    // New entries allowed per day for the user's plan: one allowance for
-    // income and expense together, in any mix. A plan counts while it is active, in a payment grace
-    // period, or cancelled but not yet at the end of its paid month.
-    // Must match SubscriptionPlan in lib/models/subscription_plan.dart.
-    function dailyLimit(uid) {
+    // The plan that applies now. A paid plan counts while it is active, in
+    // a payment grace period, or cancelled but not yet at the end of its
+    // paid month; otherwise the user is on Free.
+    function planOf(uid) {
       let user = get(/databases/$(database)/documents/users/$(uid)).data;
       let expires = user.get('subscriptionExpiresAt', null);
       let live = user.get('subscriptionStatus', '') in ['active', 'grace', 'canceled']
         && expires is timestamp
         && expires > request.time;
-      let plan = live ? user.get('subscriptionPlan', 'free') : 'free';
-      return {'free': 20, 'basic': 50, 'standard': 100, 'premium': 60}.get(plan, 20);
+      return live ? user.get('subscriptionPlan', 'free') : 'free';
+    }
+
+    // New entries allowed per day on a paid plan: one allowance for income
+    // and expense together, in any mix.
+    // Must match SubscriptionPlan in lib/models/subscription_plan.dart.
+    function dailyLimit(plan) {
+      return {'basic': 50, 'standard': 100, 'premium': 60}.get(plan, 0);
+    }
+
+    // Entries a Free account may add in its whole life, income and expense
+    // together. Never reset: after these the user has to buy a plan.
+    // Must match SubscriptionPlan.freeEntries in the app and FREE_ENTRIES in
+    // functions/src/csvImport.ts.
+    function freeEntries() {
+      return 30;
     }
 
     function pad2(n) {
@@ -155,17 +168,33 @@ service cloud.firestore {
       return dayKeyOf(tx.createdAt + duration.value(tx.createdTzOffsetMinutes, 'm'));
     }
 
-    // The same write must move users/{uid}/usage/{day} up by exactly one for
-    // this entry's type, name this entry as lastTxId (so one bump cannot
-    // cover two entries), and keep the day's total (income + expense) within
-    // the plan's daily limit.
-    function bumpsUsageFor(uid, txId, tx, day) {
-      let path = /databases/$(database)/documents/users/$(uid)/usage/$(day);
+    // The counter at [path] moves up by exactly one for this entry's type
+    // in the same write, and names this entry as lastTxId (so one bump
+    // cannot cover two entries).
+    function bumpedBy(path, txId, tx) {
       let before = exists(path) ? get(path).data : {};
       let after = getAfter(path).data;
       return after.lastTxId == txId
-        && after.get(tx.type, 0) == before.get(tx.type, 0) + 1
-        && after.get('income', 0) + after.get('expense', 0) <= dailyLimit(uid);
+        && after.get(tx.type, 0) == before.get(tx.type, 0) + 1;
+    }
+
+    function totalAfter(path) {
+      let after = getAfter(path).data;
+      return after.get('income', 0) + after.get('expense', 0);
+    }
+
+    // The same write must bump both users/{uid}/usage/{day} and
+    // users/{uid}/usage/lifetime, and stay within the plan's allowance: the
+    // lifetime total on Free, the day's total on a paid plan.
+    function bumpsUsageFor(uid, txId, tx, day) {
+      let dayPath = /databases/$(database)/documents/users/$(uid)/usage/$(day);
+      let lifePath = /databases/$(database)/documents/users/$(uid)/usage/lifetime;
+      let plan = planOf(uid);
+      return bumpedBy(dayPath, txId, tx)
+        && bumpedBy(lifePath, txId, tx)
+        && (plan == 'free'
+          ? totalAfter(lifePath) <= freeEntries()
+          : totalAfter(dayPath) <= dailyLimit(plan));
     }
 
     function isCountedNewEntry(uid, txId) {
@@ -174,10 +203,11 @@ service cloud.firestore {
         && bumpsUsageFor(uid, txId, tx, usageDayOf(tx));
     }
 
-    // users/{uid}/usage/{yyyy-MM-dd}: { income, expense, lastTxId, updatedAt }.
+    // users/{uid}/usage/{yyyy-MM-dd} and users/{uid}/usage/lifetime:
+    // { income, expense, lastTxId, updatedAt }.
     // Counters only ever go up, by one, for one type at a time.
     function isUsageBump(next, prev, day) {
-      return day.matches('^[0-9]{4}-[0-9]{2}-[0-9]{2}$')
+      return (day == 'lifetime' || day.matches('^[0-9]{4}-[0-9]{2}-[0-9]{2}$'))
         && next.keys().hasOnly(['income', 'expense', 'lastTxId', 'updatedAt'])
         && next.lastTxId is string
         && next.updatedAt == request.time

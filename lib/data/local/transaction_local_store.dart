@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:hive_ce_flutter/hive_flutter.dart';
 
 import '../../models/transaction_model.dart';
+import 'local_ledger_key.dart';
 import 'sync_status.dart';
 
 /// Hive-backed store of the user's transactions — the primary source the UI
@@ -11,8 +12,22 @@ import 'sync_status.dart';
 ///
 /// One box per user id, so signing into a different account cannot surface the
 /// previous account's ledger.
+///
+/// The box is encrypted with AES-256 under a key from [LocalLedgerKey], kept
+/// in the Android Keystore or iOS Keychain, so amounts, notes and categories
+/// are never stored on the phone in the clear. Builds before encryption kept
+/// an unencrypted box; [open] moves it into the encrypted one and deletes it.
 class TransactionLocalStore {
-  static const _boxPrefix = 'transactions_';
+  TransactionLocalStore({LocalLedgerKey? key})
+    : _key = key ?? SecureLocalLedgerKey();
+
+  final LocalLedgerKey _key;
+
+  /// The encrypted box, one per user.
+  static const _boxPrefix = 'ledger_';
+
+  /// The unencrypted box earlier builds kept.
+  static const _legacyBoxPrefix = 'transactions_';
 
   Box<Map>? _box;
   String? _uid;
@@ -36,14 +51,38 @@ class TransactionLocalStore {
 
   static String boxNameFor(String uid) => '$_boxPrefix$uid';
 
+  static String legacyBoxNameFor(String uid) => '$_legacyBoxPrefix$uid';
+
   /// Opens the box for [uid]. Safe to call repeatedly; re-opens only when the
   /// signed-in user actually changes.
   Future<void> open(String uid) async {
     if (_uid == uid && isOpen) return;
     await close();
-    _box = await Hive.openBox<Map>(boxNameFor(uid));
+    final cipher = HiveAesCipher(await _key.load());
+    final box = await Hive.openBox<Map>(boxNameFor(uid), encryptionCipher: cipher);
+    await _moveLegacyBox(uid, into: box);
+    _box = box;
     _uid = uid;
     _invalidate();
+  }
+
+  /// Moves an unencrypted box left by an earlier build into the encrypted
+  /// one, then deletes it from disk.
+  ///
+  /// Only records the encrypted box does not have yet are copied, so if this
+  /// is interrupted, running it again on the next open finishes the job
+  /// without overwriting anything newer.
+  static Future<void> _moveLegacyBox(String uid, {required Box<Map> into}) async {
+    final legacyName = legacyBoxNameFor(uid);
+    if (!await Hive.boxExists(legacyName)) return;
+    final legacy = await Hive.openBox<Map>(legacyName);
+    final missing = <dynamic, Map>{
+      for (final key in legacy.keys)
+        if (!into.containsKey(key)) key: legacy.get(key)!,
+    };
+    if (missing.isNotEmpty) await into.putAll(missing);
+    await into.flush();
+    await legacy.deleteFromDisk();
   }
 
   Future<void> close() async {

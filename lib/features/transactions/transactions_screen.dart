@@ -35,6 +35,27 @@ class _DayGroup {
       .fold<double>(0, (sum, t) => sum + t.amount);
 }
 
+/// Entries shown at first, and added each time the list nears its end.
+const activityPageSize = 50;
+
+/// The first [count] of [txs] (newest first), stretched to the end of the
+/// last day it reaches, so no day is cut in half and every day header's
+/// totals are the whole day's.
+List<TransactionModel> activityPage(List<TransactionModel> txs, int count) {
+  if (count >= txs.length) return txs;
+  if (count <= 0) return const [];
+  final last = txs[count - 1].date;
+  var end = count;
+  while (end < txs.length) {
+    final d = txs[end].date;
+    if (d.year != last.year || d.month != last.month || d.day != last.day) {
+      break;
+    }
+    end++;
+  }
+  return txs.sublist(0, end);
+}
+
 class TransactionsScreen extends ConsumerStatefulWidget {
   const TransactionsScreen({super.key});
 
@@ -45,9 +66,20 @@ class TransactionsScreen extends ConsumerStatefulWidget {
 class _TransactionsScreenState extends ConsumerState<TransactionsScreen> {
   final _searchController = TextEditingController();
 
+  /// How many entries the list shows; grows by [activityPageSize] as the
+  /// user scrolls, and starts over when the filter changes.
+  int _visible = activityPageSize;
+
+  /// Load the next page when the user is this close to the end.
+  static const _loadMoreWithin = 600.0;
+
+  /// A page was just added and has not been laid out yet: one scroll fires
+  /// many notifications, and each must not add another page.
+  bool _growing = false;
+
   /// Taken while [ref] is usable: it can't be used once the screen is
   /// disposing.
-  late final void Function() _clearSearchOnLeave;
+  late final void Function() _clearFilterOnLeave;
 
   @override
   void initState() {
@@ -55,16 +87,17 @@ class _TransactionsScreenState extends ConsumerState<TransactionsScreen> {
     // The filter can be set from elsewhere (e.g. tapping Income on the
     // dashboard), so seed the box from whatever is already applied.
     _searchController.text = ref.read(transactionFilterProvider).searchQuery ?? '';
-    _clearSearchOnLeave =
-        ref.read(transactionFilterProvider.notifier).clearSearch;
+    _clearFilterOnLeave =
+        ref.read(transactionFilterProvider.notifier).clearAll;
   }
 
   @override
   void dispose() {
     _searchController.dispose();
-    // Leaving the tab clears the search, so the list is whole next time.
+    // Leaving the tab clears the search and filters, so the list is whole
+    // next time.
     // After this frame: providers can't change while the tree is building.
-    Future.microtask(_clearSearchOnLeave);
+    Future.microtask(_clearFilterOnLeave);
     super.dispose();
   }
 
@@ -107,6 +140,13 @@ class _TransactionsScreenState extends ConsumerState<TransactionsScreen> {
     final hasFilters = !filter.isEmpty;
     final filtered = txsAsync.asData?.value;
 
+    // A new filter or search is a new list: show it from the top page.
+    ref.listen(transactionFilterProvider, (prev, next) {
+      if (prev != next && _visible != activityPageSize) {
+        setState(() => _visible = activityPageSize);
+      }
+    });
+
     return Scaffold(
       floatingActionButton: FloatingActionButton.extended(
         heroTag: 'fab-activity',
@@ -114,148 +154,172 @@ class _TransactionsScreenState extends ConsumerState<TransactionsScreen> {
         icon: const Icon(Icons.add_rounded),
         label: const Text('Add'),
       ),
-      body: CustomScrollView(
-        physics: const AlwaysScrollableScrollPhysics(),
-        slivers: [
-          AppSliverHeader(
-            title: 'Activity',
-            eyebrow: 'Your ledger',
-            actions: [
-              const Padding(
-                padding: EdgeInsets.only(right: AppSpacing.sm),
-                child: Center(child: SyncStatusChip()),
-              ),
-              _FilterButton(active: hasFilters, onTap: _showFilterSheet),
-            ],
-          ),
-          SliverPadding(
-            padding: const EdgeInsets.fromLTRB(
-              AppSpacing.gutter,
-              0,
-              AppSpacing.gutter,
-              AppSpacing.md,
+      body: NotificationListener<ScrollNotification>(
+        onNotification: (n) {
+          _maybeLoadMore(n.metrics, filtered?.length ?? 0);
+          return false;
+        },
+        child: CustomScrollView(
+          physics: const AlwaysScrollableScrollPhysics(),
+          slivers: [
+            AppSliverHeader(
+              title: 'Activity',
+              eyebrow: 'Your ledger',
+              actions: [
+                const Padding(
+                  padding: EdgeInsets.only(right: AppSpacing.sm),
+                  child: Center(child: SyncStatusChip()),
+                ),
+                _FilterButton(active: hasFilters, onTap: _showFilterSheet),
+              ],
             ),
-            sliver: SliverToBoxAdapter(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  const SyncFailureBanner(),
-                  TextField(
-                    controller: _searchController,
-                    textInputAction: TextInputAction.search,
-                    decoration: InputDecoration(
-                      hintText: 'Search notes, categories or cards',
-                      prefixIcon: const Icon(Icons.search_rounded),
-                      suffixIcon: (filter.searchQuery?.isNotEmpty ?? false)
-                          ? IconButton(
-                              tooltip: 'Clear search',
-                              icon: const Icon(Icons.clear_rounded),
-                              onPressed: () {
-                                _searchController.clear();
-                                _setSearch(null);
-                                FocusScope.of(context).unfocus();
-                              },
-                            )
-                          : null,
-                      contentPadding: const EdgeInsets.symmetric(
-                        horizontal: AppSpacing.lg,
-                        vertical: 14,
+            SliverPadding(
+              padding: const EdgeInsets.fromLTRB(
+                AppSpacing.gutter,
+                0,
+                AppSpacing.gutter,
+                AppSpacing.md,
+              ),
+              sliver: SliverToBoxAdapter(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    const SyncFailureBanner(),
+                    TextField(
+                      controller: _searchController,
+                      textInputAction: TextInputAction.search,
+                      decoration: InputDecoration(
+                        hintText: 'Search notes, categories or cards',
+                        prefixIcon: const Icon(Icons.search_rounded),
+                        suffixIcon: (filter.searchQuery?.isNotEmpty ?? false)
+                            ? IconButton(
+                                tooltip: 'Clear search',
+                                icon: const Icon(Icons.clear_rounded),
+                                onPressed: () {
+                                  _searchController.clear();
+                                  _setSearch(null);
+                                  FocusScope.of(context).unfocus();
+                                },
+                              )
+                            : null,
+                        contentPadding: const EdgeInsets.symmetric(
+                          horizontal: AppSpacing.lg,
+                          vertical: 14,
+                        ),
                       ),
+                      onChanged: _setSearch,
                     ),
-                    onChanged: _setSearch,
-                  ),
-                  if (hasFilters) ...[
-                    const SizedBox(height: AppSpacing.md),
-                    _ActiveFilterChips(
-                      filter: filter,
-                      onChanged: _setFilter,
-                      onClearAll: _clearAll,
-                      onClearSearch: () {
-                        _searchController.clear();
-                        _setSearch(null);
-                      },
-                    ),
-                    if (filtered != null && filtered.isNotEmpty) ...[
+                    if (hasFilters) ...[
                       const SizedBox(height: AppSpacing.md),
-                      _FilterTotalsCard(
-                        totals: TransactionTotals.of(filtered),
-                        currency: currency,
+                      _ActiveFilterChips(
+                        filter: filter,
+                        onChanged: _setFilter,
+                        onClearAll: _clearAll,
+                        onClearSearch: () {
+                          _searchController.clear();
+                          _setSearch(null);
+                        },
                       ),
+                      if (filtered != null && filtered.isNotEmpty) ...[
+                        const SizedBox(height: AppSpacing.md),
+                        _FilterTotalsCard(
+                          totals: TransactionTotals.of(filtered),
+                          currency: currency,
+                        ),
+                      ],
                     ],
                   ],
-                ],
+                ),
               ),
             ),
-          ),
-          txsAsync.when(
-            data: (txs) {
-              if (txs.isEmpty) {
-                return SliverFillRemaining(
-                  hasScrollBody: false,
-                  child: Center(
-                    child: hasFilters
-                      ? EmptyState(
-                          icon: Icons.filter_alt_off_outlined,
-                          title: 'No matches',
-                          message:
-                              'No transactions fit the filters you have applied.',
-                          actionLabel: 'Clear filters',
-                          onAction: _clearAll,
-                        )
-                      : EmptyState(
-                          icon: Icons.receipt_long_outlined,
-                          title: 'Nothing logged yet',
-                          message:
-                              'Add your first income or expense to start your ledger.',
-                          actionLabel: 'Add transaction',
-                          onAction: () => showAddTransactionSheet(context),
+            txsAsync.when(
+              data: (txs) {
+                if (txs.isEmpty) {
+                  return SliverFillRemaining(
+                    hasScrollBody: false,
+                    child: Center(
+                      child: hasFilters
+                        ? EmptyState(
+                            icon: Icons.filter_alt_off_outlined,
+                            title: 'No matches',
+                            message:
+                                'No transactions fit the filters you have applied.',
+                            actionLabel: 'Clear filters',
+                            onAction: _clearAll,
+                          )
+                        : EmptyState(
+                            icon: Icons.receipt_long_outlined,
+                            title: 'Nothing logged yet',
+                            message:
+                                'Add your first income or expense to start your ledger.',
+                            actionLabel: 'Add transaction',
+                            onAction: () => showAddTransactionSheet(context),
+                          ),
+                    ),
+                  );
+                }
+
+                // Only the page on screen is grouped and built.
+                final page = activityPage(txs, _visible);
+                final groups = _group(page);
+                final hasMore = page.length < txs.length;
+                return SliverPadding(
+                  padding: const EdgeInsets.fromLTRB(
+                    AppSpacing.gutter,
+                    0,
+                    AppSpacing.gutter,
+                    AppSpacing.scrollBottom,
+                  ),
+                  sliver: SliverList.builder(
+                    itemCount: groups.length + 1,
+                    itemBuilder: (context, i) {
+                      if (i == groups.length) {
+                        return _ListFooter(hasMore: hasMore, total: txs.length);
+                      }
+                      return Padding(
+                        padding: const EdgeInsets.only(bottom: AppSpacing.xl),
+                        child: _DaySection(
+                          group: groups[i],
+                          currency: currency,
                         ),
+                      );
+                    },
                   ),
                 );
-              }
-
-              final groups = _group(txs);
-              return SliverPadding(
-                padding: const EdgeInsets.fromLTRB(
-                  AppSpacing.gutter,
-                  0,
-                  AppSpacing.gutter,
-                  AppSpacing.scrollBottom,
+              },
+              loading: () => const SliverToBoxAdapter(
+                child: Padding(
+                  padding: AppSpacing.screenPadding,
+                  child: _ActivitySkeleton(),
                 ),
-                sliver: SliverList.builder(
-                  itemCount: groups.length,
-                  itemBuilder: (context, i) => Padding(
-                    padding: const EdgeInsets.only(bottom: AppSpacing.xl),
-                    child: _DaySection(
-                      group: groups[i],
-                      currency: currency,
+              ),
+              error: (e, _) => SliverFillRemaining(
+                hasScrollBody: false,
+                child: Padding(
+                  padding: AppSpacing.screenPadding,
+                  child: Center(
+                    child: AppErrorState(
+                      message: "We couldn't load your transactions.",
+                      onRetry: () => ref.invalidate(transactionsStreamProvider),
                     ),
                   ),
                 ),
-              );
-            },
-            loading: () => const SliverToBoxAdapter(
-              child: Padding(
-                padding: AppSpacing.screenPadding,
-                child: _ActivitySkeleton(),
               ),
             ),
-            error: (e, _) => SliverFillRemaining(
-              hasScrollBody: false,
-              child: Padding(
-                padding: AppSpacing.screenPadding,
-                child: Center(
-                  child: AppErrorState(
-                    message: "We couldn't load your transactions.",
-                    onRetry: () => ref.invalidate(transactionsStreamProvider),
-                  ),
-                ),
-              ),
-            ),
-          ),
-        ],
+          ],
+        ),
       ),
     );
+  }
+
+  /// Shows the next [activityPageSize] entries once the user scrolls near
+  /// the end of what is built.
+  void _maybeLoadMore(ScrollMetrics metrics, int total) {
+    if (_growing || metrics.axis != Axis.vertical || _visible >= total) return;
+    if (metrics.extentAfter > _loadMoreWithin) return;
+    _growing = true;
+    setState(() => _visible += activityPageSize);
+    WidgetsBinding.instance.addPostFrameCallback((_) => _growing = false);
   }
 
   void _showFilterSheet() {
@@ -273,6 +337,47 @@ class _TransactionsScreenState extends ConsumerState<TransactionsScreen> {
           _setFilter(filter);
           Navigator.pop(ctx);
         },
+      ),
+    );
+  }
+}
+
+/// Under the list: a spinner while more entries are on their way, or how
+/// many there are once all of them are shown.
+class _ListFooter extends StatelessWidget {
+  const _ListFooter({required this.hasMore, required this.total});
+
+  final bool hasMore;
+  final int total;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    if (hasMore) {
+      return const Padding(
+        key: Key('activity-loading-more'),
+        padding: EdgeInsets.symmetric(vertical: AppSpacing.lg),
+        child: Center(
+          child: SizedBox(
+            width: 24,
+            height: 24,
+            child: CircularProgressIndicator(strokeWidth: 2.5),
+          ),
+        ),
+      );
+    }
+    // Nothing to say under a short list.
+    if (total <= activityPageSize) return const SizedBox.shrink();
+    return Padding(
+      key: const Key('activity-end'),
+      padding: const EdgeInsets.symmetric(vertical: AppSpacing.lg),
+      child: Center(
+        child: Text(
+          'All ${NumberFormat.decimalPattern().format(total)} entries shown',
+          style: theme.textTheme.bodySmall?.copyWith(
+            color: theme.colorScheme.onSurfaceVariant,
+          ),
+        ),
       ),
     );
   }

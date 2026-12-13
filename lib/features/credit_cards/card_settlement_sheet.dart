@@ -196,11 +196,11 @@ class _SettlementSheetState extends ConsumerState<_SettlementSheet> {
       return;
     }
     final err = ref.read(transactionActionsProvider);
-    if (err is AsyncError && err.error is DailyLimitReached) {
+    if (err is AsyncError && err.error is EntryLimitReached) {
       navigator.pop(false);
       final root = navigator.context;
       if (root.mounted) {
-        await showDailyLimitReachedSheet(root, err.error as DailyLimitReached);
+        await showEntryLimitReachedSheet(root, err.error as EntryLimitReached);
       }
       return;
     }

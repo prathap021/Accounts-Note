@@ -9,7 +9,6 @@ import 'package:accounts_note/data/repositories/profile_repository.dart';
 import 'package:accounts_note/data/repositories/transaction_repository.dart';
 import 'package:accounts_note/features/subscription/limit_reached_sheet.dart';
 import 'package:accounts_note/features/subscription/subscription_screen.dart';
-import 'package:accounts_note/models/daily_usage.dart';
 import 'package:accounts_note/models/subscription_plan.dart';
 import 'package:accounts_note/providers/auth_provider.dart';
 import 'package:accounts_note/providers/profile_provider.dart';
@@ -104,10 +103,10 @@ void main() {
     expect(find.text('Restore purchases'), findsOneWidget);
   });
 
-  testWidgets("shows the free plan and today's use of the shared allowance", (
+  testWidgets('shows the free plan and how many of its 30 entries are used', (
     tester,
   ) async {
-    await firestore.doc(FirestorePaths.usageDay(uid, todayKey())).set({
+    await firestore.doc(FirestorePaths.usageLifetime(uid)).set({
       'income': 3,
       'expense': 7,
       'lastTxId': 'x',
@@ -116,8 +115,10 @@ void main() {
 
     expect(find.text('Free'), findsOneWidget);
     expect(find.text('No subscription'), findsOneWidget);
-    expect(find.text('10 of 20'), findsOneWidget);
+    expect(find.text('Free entries used'), findsOneWidget);
+    expect(find.text('10 of 30'), findsOneWidget);
     expect(find.text('3 income · 7 expense'), findsOneWidget);
+    expect(find.textContaining('Free: 30 entries in total'), findsOneWidget);
   });
 
   testWidgets('subscribing switches the screen to the new plan', (
@@ -144,7 +145,8 @@ void main() {
     tester,
   ) async {
     await pumpScreen(tester);
-    await tester.tap(find.text('Yearly · 2 months free'));
+    await tester.tap(find.text('Yearly'));
+    expect(find.textContaining('months free'), findsNothing);
     await tester.pumpAndSettle();
 
     final plan = SubscriptionPlan.premium;
@@ -218,7 +220,7 @@ void main() {
   group('limit reached sheet', () {
     Future<void> pumpSheet(
       WidgetTester tester,
-      DailyLimitReached reached,
+      EntryLimitReached reached,
     ) async {
       final router = GoRouter(
         routes: [
@@ -227,7 +229,7 @@ void main() {
             builder: (context, _) => Scaffold(
               body: Builder(
                 builder: (context) => TextButton(
-                  onPressed: () => showDailyLimitReachedSheet(context, reached),
+                  onPressed: () => showEntryLimitReachedSheet(context, reached),
                   child: const Text('open'),
                 ),
               ),
@@ -244,24 +246,25 @@ void main() {
       await tester.pumpAndSettle();
     }
 
-    testWidgets('explains the limit and offers the plans', (tester) async {
+    testWidgets('free entries used up: asks to buy Premium', (tester) async {
       await pumpSheet(
         tester,
-        DailyLimitReached(
+        EntryLimitReached(
           type: TransactionType.expense,
           plan: SubscriptionPlan.free,
-          limit: 20,
+          limit: 30,
         ),
       );
 
-      expect(find.text('Daily limit reached'), findsOneWidget);
+      expect(find.text('Free entries used up'), findsOneWidget);
       expect(
         find.textContaining(
-          "You've added 20 of 20 entries today (income and expense "
-          'together) on the Free plan. Upgrade for up to 60 a day',
+          "You've added all 30 free entries (income and expense "
+          'together). Upgrade to Premium to keep adding',
         ),
         findsOneWidget,
       );
+      expect(find.textContaining('resets at midnight'), findsNothing);
       await tester.tap(find.text('See plans'));
       await tester.pumpAndSettle();
       expect(find.text('PLANS'), findsOneWidget);
@@ -272,7 +275,7 @@ void main() {
     ) async {
       await pumpSheet(
         tester,
-        DailyLimitReached(
+        EntryLimitReached(
           type: TransactionType.income,
           plan: SubscriptionPlan.premium,
           limit: 60,

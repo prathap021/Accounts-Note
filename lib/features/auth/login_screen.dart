@@ -4,6 +4,7 @@ import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../core/utils/email_address.dart';
 import '../../core/theme/app_theme.dart';
 import '../../core/utils/result.dart';
 import '../../core/utils/snackbar_helper.dart';
@@ -337,12 +338,17 @@ class _EmailForm extends StatelessWidget {
             enabled: !isLoading,
             keyboardType: TextInputType.emailAddress,
             textInputAction: TextInputAction.next,
+            // Suggestions and autocorrect add spaces and capitals that make
+            // Firebase refuse the address.
+            autocorrect: false,
+            enableSuggestions: false,
+            autofillHints: const [AutofillHints.email],
+            inputFormatters: emailInputFormatters,
             decoration: const InputDecoration(
               labelText: 'Email',
               prefixIcon: Icon(Icons.mail_outline_rounded),
             ),
-            validator: (v) =>
-                (v == null || !v.contains('@')) ? 'Enter a valid email' : null,
+            validator: emailError,
           ),
           const SizedBox(height: 12),
           TextFormField(

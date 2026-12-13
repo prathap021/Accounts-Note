@@ -66,37 +66,57 @@ void main() {
       .doc(FirestorePaths.usageDay(uid, todayKey()))
       .set({'income': income, 'expense': expense, 'lastTxId': 'x'});
 
-  group('daily limit check', () {
-    Future<DailyLimitReached?> check(TransactionType type) =>
-        container.read(dailyLimitCheckerProvider).check(type);
+  Future<void> setLifetime({int income = 0, int expense = 0}) => firestore
+      .doc(FirestorePaths.usageLifetime(uid))
+      .set({'income': income, 'expense': expense, 'lastTxId': 'x'});
 
-    test('a free user can add 20 a day, income and expense together', () async {
-      await setUsage(income: 9, expense: 10);
-      expect(await check(TransactionType.expense), isNull);
-      await setUsage(income: 9, expense: 11);
-      final blocked = await check(TransactionType.income);
-      expect(blocked, isNotNull);
-      expect(blocked!.plan, SubscriptionPlan.free);
-      expect(blocked.limit, 20);
-    });
+  group('entry limit check', () {
+    Future<EntryLimitReached?> check(TransactionType type) =>
+        container.read(entryLimitCheckerProvider).check(type);
 
-    test('all 20 may be of one type', () async {
-      await setUsage(expense: 19);
+    test(
+      'a free user can add 30 in total, income and expense together',
+      () async {
+        await setLifetime(income: 14, expense: 15);
+        expect(await check(TransactionType.expense), isNull);
+        await setLifetime(income: 14, expense: 16);
+        final blocked = await check(TransactionType.income);
+        expect(blocked, isNotNull);
+        expect(blocked!.plan, SubscriptionPlan.free);
+        expect(blocked.limit, 30);
+        expect(blocked.isFreeAllowance, isTrue);
+      },
+    );
+
+    test('all 30 may be of one type', () async {
+      await setLifetime(expense: 29);
       expect(await check(TransactionType.expense), isNull);
-      await setUsage(expense: 20);
+      await setLifetime(expense: 30);
       expect(await check(TransactionType.expense), isNotNull);
     });
 
-    test('entries not uploaded yet count too', () async {
-      await setUsage(income: 9, expense: 9);
+    test('the free entries do not come back on a new day', () async {
+      // Nothing today, but 30 used on earlier days.
+      await setUsage();
+      await setLifetime(income: 10, expense: 20);
+      expect(await check(TransactionType.expense), isNotNull);
+    });
+
+    test('entries not uploaded yet count too, whatever day', () async {
+      await setLifetime(income: 14, expense: 14);
       final local = container.read(dailyUsageStoreProvider);
       await local.recordCreated(uid, todayKey(), TransactionType.income);
-      await local.recordCreated(uid, todayKey(), TransactionType.income);
+      await local.recordCreated(
+        uid,
+        todayKey(DateTime.now().subtract(const Duration(days: 1))),
+        TransactionType.income,
+      );
       expect(await check(TransactionType.income), isNotNull);
     });
 
-    test('a paid plan raises the limit', () async {
+    test('a paid plan allows 60 a day, past the free entries', () async {
       await backend.grant(uid, SubscriptionPlan.premium);
+      await setLifetime(income: 500);
       await setUsage(income: 20);
       await settle();
       expect(await check(TransactionType.income), isNull);
@@ -112,7 +132,7 @@ void main() {
         SubscriptionPlan.premium,
         validFor: const Duration(days: -1),
       );
-      await setUsage(expense: 20);
+      await setLifetime(expense: 30);
       await settle();
       expect(
         (await check(TransactionType.expense))?.plan,
@@ -131,6 +151,17 @@ void main() {
         container.read(todayUsageProvider),
         DailyUsage(day: todayKey(), income: 2, expense: 2),
       );
+    });
+
+    test('lifetime usage adds the server count and the device\'s', () async {
+      container.listen(lifetimeUsageProvider, (_, _) {});
+      await setLifetime(income: 7, expense: 5);
+      await container
+          .read(dailyUsageStoreProvider)
+          .recordCreated(uid, todayKey(), TransactionType.expense);
+      await settle();
+      final usage = container.read(lifetimeUsageProvider);
+      expect((usage.income, usage.expense), (7, 6));
     });
   });
 
@@ -257,18 +288,20 @@ void main() {
       expect(container.read(subscriptionControllerProvider).busy, isFalse);
     });
 
-    test('a failure naming no product does not leave the screen busy',
-        () async {
-      store.failWithoutProduct = true;
-      final controller = await start();
-      await controller.buy(SubscriptionPlan.premium);
-      await settle();
+    test(
+      'a failure naming no product does not leave the screen busy',
+      () async {
+        store.failWithoutProduct = true;
+        final controller = await start();
+        await controller.buy(SubscriptionPlan.premium);
+        await settle();
 
-      final ui = container.read(subscriptionControllerProvider);
-      expect(ui.busy, isFalse);
-      expect(ui.notice?.isError, isTrue);
-      expect(container.read(currentPlanProvider), SubscriptionPlan.free);
-    });
+        final ui = container.read(subscriptionControllerProvider);
+        expect(ui.busy, isFalse);
+        expect(ui.notice?.isError, isTrue);
+        expect(container.read(currentPlanProvider), SubscriptionPlan.free);
+      },
+    );
 
     test('a pending payment waits without granting the plan', () async {
       store.nextOutcome = StorePurchaseStatus.pending;

@@ -12,7 +12,6 @@ import 'package:accounts_note/data/repositories/profile_repository.dart';
 import 'package:accounts_note/data/repositories/recurring_repository.dart';
 import 'package:accounts_note/data/repositories/transaction_repository.dart';
 import 'package:accounts_note/models/budget_model.dart';
-import 'package:accounts_note/models/daily_usage.dart';
 import 'package:accounts_note/models/recurring_rule.dart';
 import 'package:accounts_note/providers/auth_provider.dart';
 import 'package:accounts_note/providers/automation_provider.dart';
@@ -224,12 +223,14 @@ void main() {
     });
 
     test(
-      'a long catch-up stops at the daily limit and resumes later',
+      'a long catch-up stops at the free entries and resumes after upgrading',
       () async {
         final now = DateTime.now();
-        await firestore
-            .doc(FirestorePaths.usageDay(testUid, todayKey(now)))
-            .set({'income': 0, 'expense': 18, 'lastTxId': 'x'});
+        await firestore.doc(FirestorePaths.usageLifetime(testUid)).set({
+          'income': 0,
+          'expense': 28,
+          'lastTxId': 'x',
+        });
         final start = DateTime(now.year, now.month, now.day - 10, 7);
         await saveRule(
           rule(frequency: RecurrenceFrequency.daily, start: start, last: start),
@@ -238,7 +239,7 @@ void main() {
         final made = await container
             .read(recurringRunnerProvider)
             .run(now: now);
-        expect(made, 2, reason: '20 a day on Free, 18 already used');
+        expect(made, 2, reason: '30 in total on Free, 28 already used');
         final last = (await storedRule('r1')).lastGenerated!;
         expect(last.isBefore(now), isTrue);
         expect(last.day, start.add(const Duration(days: 2)).day);

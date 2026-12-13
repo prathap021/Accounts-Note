@@ -48,8 +48,9 @@ screenshots) live in [store/](store/).
   Activity by one card or all cards. Every filter shows its total, live in the
   filter sheet as you tap
 - **Categories**: default seeded categories + custom icon/color categories
-- **Subscriptions**: free accounts can add 20 transactions a day, income and
-  expense in any mix. One paid plan, Premium, raises that to 60 a day
+- **Subscriptions**: free accounts can add 30 transactions in total (not
+  per day, and deleting one does not give it back), income and expense in
+  any mix. After that, the user has to buy the one paid plan, Premium: 60 a day
   (1,800 a month) for $1 a month or $10 a year (two months free; ₹90 /
   ₹900 in India). Bought through Google Play Billing
   or the App Store, verified by Cloud Functions, and enforced by the
@@ -199,14 +200,16 @@ The paid plan is an auto-renewing subscription, monthly or yearly, with
 these product ids, the same in both stores (they are defined in
 `lib/models/subscription_plan.dart`, `firestore.rules` and
 `functions/src/subscriptions.ts`, which must agree). The limit is one
-allowance per day for income and expense together:
+allowance for income and expense together: per day on Premium, and 30 in
+total on Free, counted in `users/{uid}/usage/lifetime`:
 
 | Plan | Product id | India | Elsewhere | Transactions a day (a month) |
 |---|---|---:|---:|---:|
 | Premium | `accounts_note_premium_monthly` | ₹90 | $1 | 60 (1,800) |
 | | `accounts_note_premium_yearly` | ₹900 | $10 | |
 
-A year costs ten months (two months free). Free accounts get 20 a day.
+A year costs ten months (two months free). Free accounts get 30 entries
+in total, ever; CSV imports count against the same 30.
 Earlier builds also sold Basic (50 a day) and Standard (100 a day); those
 products stay in Play Console with their base plans deactivated, and the
 server still recognises them, so an old purchase keeps working. The app

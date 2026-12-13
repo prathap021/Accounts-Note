@@ -44,6 +44,18 @@ class DailyUsageStore {
     }
   }
 
+  /// Every entry this device has added for [uid] that the server has not
+  /// counted yet, whatever day: the gap in the lifetime count.
+  DailyUsage unsyncedTotal(String uid) {
+    final userPrefix = '$_prefix.$uid.';
+    var total = const DailyUsage(day: FirestoreCollections.lifetimeUsage);
+    for (final key in _prefs.getKeys()) {
+      if (!key.startsWith(userPrefix)) continue;
+      total = total + unsynced(uid, key.substring(userPrefix.length));
+    }
+    return total;
+  }
+
   Future<void> recordCreated(String uid, String day, TransactionType type) =>
       _adjust(uid, day, type, 1);
 

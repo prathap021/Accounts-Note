@@ -155,7 +155,7 @@ class RecurringRunner {
             // Automatic entries count like any other. A long catch-up that
             // would pass today's limit stops here and resumes tomorrow.
             final blocked = await _ref
-                .read(dailyLimitCheckerProvider)
+                .read(entryLimitCheckerProvider)
                 .check(rule.type);
             if (blocked != null) {
               if (last != rule.lastGenerated) {

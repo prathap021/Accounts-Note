@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../core/utils/email_address.dart';
 import '../../core/theme/app_theme.dart';
 import '../../core/theme/responsive.dart';
 import '../../providers/auth_provider.dart';
@@ -105,14 +106,16 @@ class _ForgotPasswordSheetState extends ConsumerState<_ForgotPasswordSheet> {
             enabled: !_sending,
             keyboardType: TextInputType.emailAddress,
             textInputAction: TextInputAction.done,
+            autocorrect: false,
+            enableSuggestions: false,
+            autofillHints: const [AutofillHints.email],
+            inputFormatters: emailInputFormatters,
             decoration: InputDecoration(
               labelText: 'Email',
               prefixIcon: const Icon(Icons.mail_outline_rounded),
               errorText: _error,
             ),
-            validator: (v) => (v == null || !v.contains('@'))
-                ? 'Enter a valid email'
-                : null,
+            validator: emailError,
             onFieldSubmitted: (_) => _submit(),
           ),
           const SizedBox(height: AppSpacing.xl),

@@ -17,26 +17,27 @@ void main() {
       expect(SubscriptionPlan.paid, [SubscriptionPlan.premium]);
       final table = {
         for (final p in SubscriptionPlan.values)
-          p: (p.priceLabel, p.yearlyPriceLabel, p.dailyLimit),
+          p: (p.priceLabel, p.yearlyPriceLabel),
       };
       expect(table, {
-        SubscriptionPlan.free: ('\$0', '\$0', 20),
-        SubscriptionPlan.premium: ('\$1', '\$10', 60),
+        SubscriptionPlan.free: ('\$0', '\$0'),
+        SubscriptionPlan.premium: ('\$1', '\$10'),
       });
+      expect(SubscriptionPlan.premium.dailyLimit, 60);
       expect(
         [for (final p in SubscriptionPlan.values) p.inrPriceLabel],
         ['₹0', '₹90'],
       );
     });
 
-    test('plans are shown as a month of the daily cap', () {
-      expect(SubscriptionPlan.free.monthlyLimit, 600);
+    test('the paid plan is shown as a month of the daily cap', () {
       expect(SubscriptionPlan.premium.monthlyLimit, 1800);
+      expect(SubscriptionPlan.premium.allowanceLabel, '1,800 entries a month');
     });
 
-    test('the free plan covers everyday personal use', () {
-      expect(SubscriptionPlan.free.dailyLimit, greaterThanOrEqualTo(20),
-          reason: 'a handful a day, with room to catch up a missed day');
+    test('the free plan is 30 entries in total', () {
+      expect(SubscriptionPlan.freeEntries, 30);
+      expect(SubscriptionPlan.free.allowanceLabel, '30 free entries in total');
     });
 
     test('store product ids map back to the plan', () {
@@ -72,7 +73,6 @@ void main() {
         expect(amount(plan.listYearlySaving(c)),
             closeTo(monthly * 12 - yearly, 0.001), reason: c);
       }
-      expect(SubscriptionPlan.yearlyOffer, '2 months free');
     });
 
     test('the paid plan is higher than free', () {

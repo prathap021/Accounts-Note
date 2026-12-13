@@ -6,7 +6,10 @@
  * checked again and written with the admin SDK, because the security rules
  * only accept a new entry alongside its day's counter bump. So the daily
  * limit cannot be dodged with a hand-made file, imports have their own
- * allowance: the plan's monthly total, per calendar month.
+ * allowance: on a paid plan, the plan's monthly total per calendar month;
+ * on Free, whatever is left of the account's FREE_ENTRIES. Every imported
+ * row also counts in users/{uid}/usage/lifetime, like an entry added in the
+ * app.
  *
  * Each row gets an id made from its contents, so importing the same file
  * again adds nothing.
@@ -21,9 +24,19 @@ import {
 import {createHash} from "crypto";
 import {runAs} from "./runtime";
 
-/** Rows importable per calendar month: the plan's monthly total. */
+/**
+ * Entries a Free account may add in its whole life, imported or not. Must
+ * match freeEntries() in firestore.rules and SubscriptionPlan.freeEntries in
+ * the app.
+ */
+export const FREE_ENTRIES = 30;
+
+/**
+ * Rows importable per calendar month on a paid plan: the plan's monthly
+ * total. Free is limited by FREE_ENTRIES instead.
+ */
 export const MONTHLY_IMPORT_ROWS: Record<string, number> = {
-  free: 600,
+  free: 0,
   basic: 1500,
   standard: 3000,
   premium: 1800,
@@ -164,22 +177,43 @@ export async function importRows(
   }
   const fresh = withIds.filter((r) => !existing.has(r.id));
 
-  // This month's allowance, reserved before anything is written.
+  // The allowance, reserved before anything is written: what is left of the
+  // free entries on Free, this month's import allowance on a paid plan.
   const month = now.toISOString().slice(0, 7);
   const counterRef = db.doc(`${base}/importUsage/${month}`);
+  const lifetimeRef = db.doc(`${base}/usage/lifetime`);
   const user = (await db.doc(base).get()).data();
-  const limit = MONTHLY_IMPORT_ROWS[planOf(user, now)];
+  const plan = planOf(user, now);
+  const free = plan === "free";
+  const newIncome = fresh.filter((r) => r.row.type === "income").length;
+  const newExpense = fresh.length - newIncome;
   const remaining = await db.runTransaction(async (tx) => {
-    const used = ((await tx.get(counterRef)).get("rows") as number) ?? 0;
-    const left = limit - used;
+    const usedThisMonth =
+      ((await tx.get(counterRef)).get("rows") as number) ?? 0;
+    const lifetime = await tx.get(lifetimeRef);
+    const lifetimeIncome = (lifetime.get("income") as number) ?? 0;
+    const lifetimeExpense = (lifetime.get("expense") as number) ?? 0;
+    const left = free ?
+      FREE_ENTRIES - lifetimeIncome - lifetimeExpense :
+      MONTHLY_IMPORT_ROWS[plan] - usedThisMonth;
     if (fresh.length > left) {
-      throw new functions.https.HttpsError("resource-exhausted",
+      const n = Math.max(0, left);
+      throw new functions.https.HttpsError("resource-exhausted", free ?
+        `This file has ${fresh.length} new entries, and you have ${n} ` +
+        "free entries left. Upgrade to Premium to import more." :
         `This file has ${fresh.length} new entries, and your plan can ` +
-        `import ${Math.max(0, left)} more this month.`);
+        `import ${n} more this month.`);
     }
     if (fresh.length > 0) {
-      tx.set(counterRef, {rows: used + fresh.length,
+      tx.set(counterRef, {rows: usedThisMonth + fresh.length,
         updatedAt: FieldValue.serverTimestamp()}, {merge: true});
+      // Only the fields the rules allow on a usage counter.
+      tx.set(lifetimeRef, {
+        income: lifetimeIncome + newIncome,
+        expense: lifetimeExpense + newExpense,
+        lastTxId: fresh[fresh.length - 1].id,
+        updatedAt: FieldValue.serverTimestamp(),
+      }, {merge: true});
     }
     return left - fresh.length;
   });

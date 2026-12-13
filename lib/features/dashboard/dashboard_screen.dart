@@ -6,7 +6,6 @@ import 'package:go_router/go_router.dart';
 import 'package:intl/intl.dart';
 
 import '../../core/constants/app_constants.dart';
-import '../../core/constants/category_icons.dart';
 import '../../core/theme/app_theme.dart';
 import '../../core/theme/responsive.dart';
 import '../../widgets/user_avatar.dart';
@@ -28,6 +27,7 @@ import '../../providers/profile_provider.dart';
 import '../../providers/dashboard_provider.dart';
 import '../../providers/transaction_provider.dart';
 import '../../widgets/add_transaction_sheet.dart';
+import '../../widgets/app_refresh_indicator.dart';
 import '../../widgets/credit_card_usage.dart';
 import '../../widgets/transaction_tile.dart';
 
@@ -41,7 +41,7 @@ typedef ExpenseSlice = ({String label, double amount, Color color});
 ///
 /// Nothing is rolled up into a made-up "everything else" wedge: every wedge
 /// and every legend row is a category the user actually has. A long legend
-/// is shortened on screen instead (see [_ExpenseBreakdown]).
+/// is shortened on screen instead.
 List<ExpenseSlice> buildExpenseSlices(
   Map<String, double> byCategory, {
   required Color Function(String category, int rank) colorOf,
@@ -234,7 +234,7 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen> {
         icon: const Icon(Icons.add_rounded),
         label: const Text('Add'),
       ),
-      body: RefreshIndicator(
+      body: AppRefreshIndicator(
         color: scheme.primary,
         onRefresh: _refresh,
         child: CustomScrollView(
@@ -269,13 +269,11 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen> {
                   else if (!ready)
                     const _DashboardSkeleton()
                   else ...[
-                    // Order: the money first — the cash balance, the
-                    // accounts it sits in, what is on the cards — then where
-                    // it went, the week, and the latest entries.
+                    // Order: the balance for the month, the accounts it
+                    // sits in (credit cards with them), the last 7 days,
+                    // then today's activity.
                     _BalanceBlock(summary: summary, currency: currency),
                     const _AccountsSection(),
-                    const _CreditCardSection(),
-                    _WhereItWent(summary: summary, currency: currency),
                     // Only with something to draw: an empty week is noise.
                     if (week.any((d) => d.amount > 0)) ...[
                       const SizedBox(height: AppSpacing.xxl),
@@ -1139,52 +1137,44 @@ class _LegendDot extends StatelessWidget {
   }
 }
 
-/// The month's spending by category, as a list with progress bars.
-class _WhereItWent extends ConsumerWidget {
-  final DashboardSummary summary;
-  final String currency;
-
-  const _WhereItWent({required this.summary, required this.currency});
-
-  @override
-  Widget build(BuildContext context, WidgetRef ref) {
-    if (summary.expenseByCategory.isEmpty) return const SizedBox.shrink();
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        const SizedBox(height: AppSpacing.xxl),
-        SectionHeader(
-          title: 'Where your money went',
-          actionLabel: 'Reports',
-          onAction: () => context.go('/reports'),
-        ),
-        const SizedBox(height: AppSpacing.md),
-        _Panel(
-          child: _ExpenseBreakdown(
-            data: summary.expenseByCategory,
-            currency: currency,
-          ),
-        ),
-      ],
-    );
-  }
-}
-
-/// Each account and its balance, once the user has added one.
+/// The user's accounts and credit cards, together: cash and bank accounts
+/// with their balances, then each card with what has been charged to it this
+/// month. One place for everything the user pays from, managed on the
+/// Accounts & cards screen. Hidden until there is an account or a card.
+///
+/// The cards' charges are shown, not added to the accounts' total: a card
+/// swipe is debt rather than the user's own money moving, so mixing the two
+/// would make the available balance read low and the card look free.
+///
+/// Live by construction: the balances and card totals recompute from the
+/// local Hive ledger on every write, online or off.
 class _AccountsSection extends ConsumerWidget {
   const _AccountsSection();
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final accounts = ref.watch(accountsStreamProvider).asData?.value ?? const [];
-    if (accounts.isEmpty) return const SizedBox.shrink();
+    final cards = ref.watch(creditCardsStreamProvider).asData?.value ?? const [];
+    if (accounts.isEmpty && cards.isEmpty) return const SizedBox.shrink();
+
     final balances = ref.watch(accountBalancesProvider);
+    final spend = ref.watch(creditCardSpendProvider);
+    final outstanding = ref.watch(creditCardOutstandingProvider);
     final currency = ref.watch(settingsProvider.select((s) => s.currency));
     final hidden = ref.watch(settingsProvider.select((s) => s.hideBalance));
-    final total = accounts.fold<double>(
+    String money(double v) => CurrencyFormatter.format(v, currencyCode: currency);
+
+    final inAccounts = accounts.fold<double>(
       0,
       (sum, a) => sum + (balances[a.id] ?? 0),
     );
+    final onCards = cards.fold<double>(
+      0,
+      (sum, card) => sum + (spend[card.id] ?? 0),
+    );
+    final subtitle = accounts.isNotEmpty
+        ? (hidden ? '•••••• in total' : '${money(inAccounts)} in total')
+        : '${money(onCards)} on cards this month';
 
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
@@ -1192,16 +1182,16 @@ class _AccountsSection extends ConsumerWidget {
         const SizedBox(height: AppSpacing.xxl),
         SectionHeader(
           title: 'Accounts',
-          subtitle: hidden
-              ? '•••••• in total'
-              : '${CurrencyFormatter.format(total, currencyCode: currency)} in total',
+          subtitle: subtitle,
           actionLabel: 'Manage',
           onAction: () => context.push('/accounts'),
         ),
         const SizedBox(height: AppSpacing.md),
         AppCard(
+          key: const Key('home-accounts'),
           padding: const EdgeInsets.symmetric(vertical: AppSpacing.xs),
           child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
               for (var i = 0; i < accounts.length; i++) ...[
                 if (i > 0) const Divider(height: 1, indent: AppSpacing.md),
@@ -1218,65 +1208,22 @@ class _AccountsSection extends ConsumerWidget {
                         onTap: () => context.push('/accounts'),
                       ),
               ],
-            ],
-          ),
-        ),
-      ],
-    );
-  }
-}
-
-/// Credit cards and what has been charged to each this month.
-///
-/// Separate from the cash cards above on purpose: a card swipe creates debt
-/// rather than moving the user's own money, so mixing the two would make the
-/// available balance read low and the card look free. Hidden entirely until
-/// the user has added a card.
-///
-/// Live by construction — both providers recompute from the local Hive
-/// ledger on every write, so a card expense lands here the moment it is
-/// saved, online or off.
-class _CreditCardSection extends ConsumerWidget {
-  const _CreditCardSection();
-
-  @override
-  Widget build(BuildContext context, WidgetRef ref) {
-    final cards = ref.watch(creditCardsStreamProvider).asData?.value ?? const [];
-    if (cards.isEmpty) return const SizedBox.shrink();
-
-    final spend = ref.watch(creditCardSpendProvider);
-    final outstanding = ref.watch(creditCardOutstandingProvider);
-    final currency = ref.watch(settingsProvider.select((s) => s.currency));
-    final total = cards.fold<double>(
-      0,
-      (sum, card) => sum + (spend[card.id] ?? 0),
-    );
-
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        const SizedBox(height: AppSpacing.xxl),
-        SectionHeader(
-          title: 'Credit cards',
-          subtitle:
-              '${CurrencyFormatter.format(total, currencyCode: currency)} charged this month',
-          actionLabel: 'Manage',
-          onAction: () => context.push('/credit-cards'),
-        ),
-        const SizedBox(height: AppSpacing.md),
-        AppCard(
-          padding: const EdgeInsets.symmetric(vertical: AppSpacing.xs),
-          child: Column(
-            children: [
-              for (var i = 0; i < cards.length; i++) ...[
-                if (i > 0) const Divider(height: 1, indent: AppSpacing.md),
-                CreditCardUsageTile(
-                  card: cards[i],
-                  spent: spend[cards[i].id] ?? 0,
-                  outstanding: outstanding[cards[i].id],
-                  currency: currency,
+              if (cards.isNotEmpty) ...[
+                if (accounts.isNotEmpty) const Divider(height: 1),
+                _CardsSubheader(
+                  charged: money(onCards),
                   onTap: () => context.push('/credit-cards'),
                 ),
+                for (var i = 0; i < cards.length; i++) ...[
+                  if (i > 0) const Divider(height: 1, indent: AppSpacing.md),
+                  CreditCardUsageTile(
+                    card: cards[i],
+                    spent: spend[cards[i].id] ?? 0,
+                    outstanding: outstanding[cards[i].id],
+                    currency: currency,
+                    onTap: () => context.push('/credit-cards'),
+                  ),
+                ],
               ],
             ],
           ),
@@ -1286,170 +1233,52 @@ class _CreditCardSection extends ConsumerWidget {
   }
 }
 
-/// The month's spending by category: one row per category the user spent
-/// in, with its icon, amount, share and a progress bar in its own colour.
-class _ExpenseBreakdown extends ConsumerStatefulWidget {
-  final Map<String, double> data;
-  final String currency;
+/// "Credit cards" inside the Accounts card, with this month's charges on
+/// all of them.
+class _CardsSubheader extends StatelessWidget {
+  const _CardsSubheader({required this.charged, required this.onTap});
 
-  const _ExpenseBreakdown({required this.data, required this.currency});
-
-  /// Rows shown before "Show all".
-  static const collapsedRows = 6;
-
-  /// For a category whose name no longer matches one of the user's (it was
-  /// renamed since): neutral, so it never borrows another category's colour.
-  static const _unmatched = Color(0xFF94A3B8);
-
-  @override
-  ConsumerState<_ExpenseBreakdown> createState() => _ExpenseBreakdownState();
-}
-
-class _ExpenseBreakdownState extends ConsumerState<_ExpenseBreakdown> {
-  bool _showAll = false;
+  final String charged;
+  final VoidCallback onTap;
 
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
-    final scheme = theme.colorScheme;
-    final currency = widget.currency;
-    final hidden = ref.watch(settingsProvider.select((s) => s.hideBalance));
-
-    final total = widget.data.values.fold<double>(0, (sum, v) => sum + v);
-    if (total <= 0) {
-      return const EmptyState(
-        icon: Icons.pie_chart_outline_rounded,
-        title: 'No spending yet',
-        message: 'Expenses you log this month will break down here.',
-      );
-    }
-
-    // Entries carry their category's name; match it back to the user's own
-    // expense categories for the colour and icon.
-    final byName = <String, CategoryModel>{
-      for (final c in ref.watch(categoryLookupProvider).values)
-        if (c.type == TransactionType.expense) c.name.toLowerCase(): c,
-    };
-    CategoryModel? categoryOf(String name) => byName[name.toLowerCase()];
-
-    final slices = buildExpenseSlices(
-      widget.data,
-      colorOf: (name, _) {
-        final c = categoryOf(name);
-        return c == null ? _ExpenseBreakdown._unmatched : categoryColor(c.color);
-      },
-    );
-    final collapsible = slices.length > _ExpenseBreakdown.collapsedRows;
-    final rows = collapsible && !_showAll
-        ? slices.take(_ExpenseBreakdown.collapsedRows).toList()
-        : slices;
-
-    return Column(
-      children: [
-        for (final slice in rows)
-          // Each category opens Reports, where a category lists its
-          // entries.
-          InkWell(
-            key: Key('breakdown-${slice.label}'),
-            onTap: () => context.go('/reports'),
-            borderRadius: BorderRadius.circular(AppRadii.control),
-            child: Padding(
-              padding: const EdgeInsets.symmetric(vertical: 7),
-              child: Row(
-                children: [
-                  IconTile(
-                    icon: categoryOf(slice.label) == null
-                        ? Icons.category_rounded
-                        : iconFor(categoryOf(slice.label)!.icon),
-                    color: slice.color,
-                    size: 38.rr,
-                  ),
-                  const SizedBox(width: AppSpacing.md),
-                  Expanded(
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Row(
-                          children: [
-                            Expanded(
-                              child: Text(
-                                slice.label,
-                                overflow: TextOverflow.ellipsis,
-                                style: theme.textTheme.bodyMedium?.copyWith(
-                                  fontWeight: FontWeight.w700,
-                                ),
-                              ),
-                            ),
-                            Text(
-                              hidden
-                                  ? '••••'
-                                  : CurrencyFormatter.formatCompact(
-                                      slice.amount,
-                                      currencyCode: currency,
-                                    ),
-                              style: theme.textTheme.bodyMedium?.copyWith(
-                                fontWeight: FontWeight.w800,
-                              ),
-                            ),
-                          ],
-                        ),
-                        const SizedBox(height: 6),
-                        Row(
-                          children: [
-                            Expanded(
-                              child: ClipRRect(
-                                borderRadius: BorderRadius.circular(4),
-                                child: LinearProgressIndicator(
-                                  value: slice.amount / total,
-                                  minHeight: 6,
-                                  color: slice.color,
-                                  backgroundColor:
-                                      slice.color.withValues(alpha: 0.14),
-                                ),
-                              ),
-                            ),
-                            SizedBox(
-                              width: 44.rw,
-                              child: Text(
-                                '${(slice.amount / total * 100).toStringAsFixed(0)}%',
-                                textAlign: TextAlign.right,
-                                style: theme.textTheme.labelSmall?.copyWith(
-                                  color: scheme.onSurfaceVariant,
-                                  fontWeight: FontWeight.w700,
-                                ),
-                              ),
-                            ),
-                          ],
-                        ),
-                      ],
-                    ),
-                  ),
-                ],
+    final muted = theme.colorScheme.onSurfaceVariant;
+    return InkWell(
+      onTap: onTap,
+      child: Padding(
+        padding: const EdgeInsets.fromLTRB(
+          AppSpacing.lg,
+          AppSpacing.md,
+          AppSpacing.lg,
+          AppSpacing.xs,
+        ),
+        child: Row(
+          children: [
+            Icon(Icons.credit_card_rounded, size: 16, color: muted),
+            const SizedBox(width: AppSpacing.sm),
+            Expanded(
+              child: Text(
+                'CREDIT CARDS',
+                style: theme.textTheme.labelMedium?.copyWith(
+                  color: muted,
+                  fontWeight: FontWeight.w800,
+                  letterSpacing: 1.1,
+                ),
               ),
             ),
-          ),
-        if (collapsible)
-          Align(
-            alignment: Alignment.centerLeft,
-            child: TextButton.icon(
-              key: const Key('breakdown-toggle'),
-              onPressed: () => setState(() => _showAll = !_showAll),
-              icon: Icon(
-                _showAll
-                    ? Icons.expand_less_rounded
-                    : Icons.expand_more_rounded,
-              ),
-              label: Text(
-                _showAll
-                    ? 'Show fewer'
-                    : 'Show all ${slices.length} categories',
-              ),
+            Text(
+              '$charged this month',
+              style: theme.textTheme.labelMedium?.copyWith(color: muted),
             ),
-          ),
-      ],
+          ],
+        ),
+      ),
     );
   }
 }
+
 
 /// The balance and the Expenses / Income pills while there is nothing to
 /// show yet, drawn in their shape so the screen reads as "loading", not

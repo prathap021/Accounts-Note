@@ -33,7 +33,7 @@ class _AddTransactionSheet extends ConsumerWidget {
   ) async {
     final router = GoRouter.of(context);
     final navigator = Navigator.of(context);
-    final blocked = await ref.read(dailyLimitCheckerProvider).check(type);
+    final blocked = await ref.read(entryLimitCheckerProvider).check(type);
     navigator.pop();
     if (blocked == null) {
       router.push('/transaction/add', extra: type);
@@ -41,7 +41,7 @@ class _AddTransactionSheet extends ConsumerWidget {
     }
     final rootContext = router.routerDelegate.navigatorKey.currentContext;
     if (rootContext != null && rootContext.mounted) {
-      await showDailyLimitReachedSheet(rootContext, blocked);
+      await showEntryLimitReachedSheet(rootContext, blocked);
     }
   }
 

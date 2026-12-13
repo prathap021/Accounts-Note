@@ -8,6 +8,7 @@ import 'package:firebase_auth/firebase_auth.dart' as fb;
 import 'package:google_sign_in/google_sign_in.dart';
 import 'package:sign_in_with_apple/sign_in_with_apple.dart';
 
+import '../../core/utils/email_address.dart';
 import '../../core/constants/app_constants.dart';
 import '../../core/utils/result.dart';
 import '../../models/app_user_model.dart';
@@ -121,7 +122,7 @@ class AuthRepository {
   Future<Result<fb.User>> signUpWithEmail(String email, String password) async {
     try {
       final cred = await _auth.createUserWithEmailAndPassword(
-        email: email.trim(),
+        email: normalizeEmail(email),
         password: password,
       );
       final user = cred.user!;
@@ -146,7 +147,7 @@ class AuthRepository {
   Future<Result<fb.User>> signInWithEmail(String email, String password) async {
     try {
       final cred = await _auth.signInWithEmailAndPassword(
-        email: email.trim(),
+        email: normalizeEmail(email),
         password: password,
       );
       await _ensureUserDocument(cred.user!);
@@ -252,7 +253,7 @@ class AuthRepository {
 
   Future<Result<void>> sendPasswordReset(String email) async {
     try {
-      await _auth.sendPasswordResetEmail(email: email.trim());
+      await _auth.sendPasswordResetEmail(email: normalizeEmail(email));
       return Result.success(null);
     } on fb.FirebaseAuthException catch (e) {
       return Result.failure(

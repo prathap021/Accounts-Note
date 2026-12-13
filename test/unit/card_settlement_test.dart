@@ -164,7 +164,7 @@ void main() {
     });
   });
 
-  test('leaving Activity clears the search but keeps other filters', () {
+  test('leaving Activity clears the search and every filter', () {
     final container = ProviderContainer();
     addTearDown(container.dispose);
     final filter = container.read(transactionFilterProvider.notifier);
@@ -174,9 +174,7 @@ void main() {
         searchQuery: 'pizza',
       ),
     );
-    filter.clearSearch();
-    final now = container.read(transactionFilterProvider);
-    expect(now.searchQuery, isNull);
-    expect(now.type, TransactionType.expense);
+    filter.clearAll();
+    expect(container.read(transactionFilterProvider).isEmpty, isTrue);
   });
 }

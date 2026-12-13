@@ -14,6 +14,8 @@ import 'package:accounts_note/models/daily_usage.dart';
 import 'package:accounts_note/models/transaction_model.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
+import '../../support/fixtures.dart' show testLedgerKey;
+
 const uid = 'user-1';
 
 class _Online implements Connectivity {
@@ -123,7 +125,7 @@ void main() {
     setUp(() async {
       dir = await Directory.systemTemp.createTemp('hive_usage_test');
       Hive.init(dir.path);
-      store = TransactionLocalStore();
+      store = TransactionLocalStore(key: testLedgerKey);
       await store.open(uid);
       firestore = FakeFirebaseFirestore();
       SharedPreferences.setMockInitialValues({});

@@ -11,11 +11,13 @@ enum BillingPeriod {
   final String unit;
 }
 
-/// What a user may add per day, by the plan they are on.
+/// What a user may add, by the plan they are on.
 ///
-/// One allowance for every entry, income and expense alike: the user can
-/// spend it all on expenses, all on income, or any mix. Each plan can be
-/// paid monthly or yearly; the allowance is the same either way.
+/// Free is a one-off trial: [freeEntries] entries for the life of the
+/// account, never reset (deleting an entry does not give it back). After
+/// that the user buys Premium, which allows [dailyLimit] a day. Either way
+/// one allowance covers every entry, income and expense alike, in any mix.
+/// Premium can be paid monthly or yearly; the allowance is the same.
 ///
 /// Earlier builds also sold Basic (50 a day) and Standard (100 a day). The
 /// server still recognises those products, so an old purchase keeps
@@ -23,16 +25,14 @@ enum BillingPeriod {
 ///
 /// The same numbers live in three places that must agree:
 /// - here, for the app's own check and the plan screen,
-/// - `dailyLimit()` in `firestore.rules`, which is what actually refuses a
-///   write past the limit,
+/// - `dailyLimit()` and `freeEntries()` in `firestore.rules`, which is what
+///   actually refuses a write past the limit,
+/// - `FREE_ENTRIES` in `functions/src/csvImport.ts`, for imported rows,
 /// - `PLAN_BY_PRODUCT` in `functions/src/subscriptions.ts`, which maps a
 ///   store product to the plan written on the user's profile.
 enum SubscriptionPlan {
-  // Priced so anyone can use the app: the free allowance covers everyday
-  // personal use (most people log a handful of entries a day, and 20 leaves
-  // room to catch up on a missed day), and the one paid plan is for the
-  // people who log far more, such as a family's shared ledger or a small
-  // shop. 60 a day, for $1 a month or $10 a year (two months free).
+  // Free is a trial of [freeEntries] entries in total; Premium is 60 a day,
+  // for $1 a month or $10 a year (two months free).
   free(
     title: 'Free',
     productId: null,
@@ -43,7 +43,8 @@ enum SubscriptionPlan {
     inrYearlyPriceLabel: '₹0',
     yearlySavingLabel: '\$0',
     inrYearlySavingLabel: '₹0',
-    dailyLimit: 20,
+    // Not what limits Free: see [freeEntries].
+    dailyLimit: freeEntries,
   ),
   premium(
     title: 'Premium',
@@ -97,17 +98,28 @@ enum SubscriptionPlan {
   final String yearlySavingLabel;
   final String inrYearlySavingLabel;
 
-  /// The headline offer on the billing switch: a year costs ten months, in
-  /// rupees and in dollars.
-  static const yearlyOffer = '2 months free';
-
   /// This plan's yearly saving at list prices, in rupees for INR and
   /// dollars otherwise, until the store's own prices have loaded.
   String listYearlySaving(String currency) =>
       currency == 'INR' ? inrYearlySavingLabel : yearlySavingLabel;
 
-  /// Entries (income and expense together) allowed per day.
+  /// Entries (income and expense together) allowed per day on a paid plan.
+  /// Free is limited by [freeEntries] instead.
   final int dailyLimit;
+
+  /// Entries (income and expense together) a Free account may add in its
+  /// whole life. After these the user has to buy Premium.
+  static const freeEntries = 30;
+
+  /// What the plan allows, in a few words for the plan screens.
+  String get allowanceLabel => isPaid
+      ? '${_grouped(monthlyLimit)} entries a month'
+      : '$freeEntries free entries in total';
+
+  static String _grouped(int n) => n.toString().replaceAllMapped(
+    RegExp(r'\B(?=(\d{3})+(?!\d))'),
+    (_) => ',',
+  );
 
   /// A month's worth, as plans are presented: the daily cap over 30 days.
   /// The limit itself is applied per day.

@@ -12,9 +12,13 @@ class FirestoreCollections {
   static const settings = 'settings';
   static const notifications = 'notifications';
 
-  /// Per-day entry counters, `users/{uid}/usage/{yyyy-MM-dd}`, that the
-  /// security rules check before accepting a new transaction.
+  /// Entry counters the security rules check before accepting a new
+  /// transaction: one per day, `users/{uid}/usage/{yyyy-MM-dd}`, and one for
+  /// the account's whole life, `users/{uid}/usage/lifetime`.
   static const usage = 'usage';
+
+  /// The id of the lifetime counter among the per-day ones.
+  static const lifetimeUsage = 'lifetime';
 }
 
 /// Every user document owns these as SUB-collections, e.g.
@@ -54,6 +58,11 @@ class FirestorePaths {
 
   static String usageDay(String uid, String day) =>
       '${user(uid)}/${FirestoreCollections.usage}/$day';
+
+  /// Every entry the account has ever added, income and expense: what the
+  /// Free plan's allowance counts.
+  static String usageLifetime(String uid) =>
+      usageDay(uid, FirestoreCollections.lifetimeUsage);
 
   static String settings(String uid) =>
       '${user(uid)}/${FirestoreCollections.settings}/preferences';
