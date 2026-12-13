@@ -1,4 +1,5 @@
-// Firestore security rules: daily entry limits and server-owned plan fields.
+// Firestore security rules: entry limits (30 in total on Free, a daily limit
+// on paid plans) and server-owned plan fields.
 //
 // Run from the repo root (starts the emulator, runs, stops it):
 //   firebase emulators:exec --only firestore --project demo-accounts-note \
@@ -74,23 +75,30 @@ function entry(type, {createdAt = new Date(), offset = IST} = {}) {
 }
 
 /**
- * Uploads a new entry the way the app does: the transaction and its day's
- * counter bump in one batch.
+ * Uploads a new entry the way the app does: the transaction, its day's
+ * counter bump and the lifetime counter bump in one batch. The options that
+ * game a bump (bumpType, by, lastTxId) apply to both counters.
  */
 function addCounted(firestore, id, type, opts = {}) {
   const tx = {...entry(type, opts), ...(opts.override ?? {})};
   const day = opts.day ?? usageDay(tx.createdAt.toDate(), tx.createdTzOffsetMinutes);
+  const bump = {
+    [opts.bumpType ?? type]: increment(opts.by ?? 1),
+    lastTxId: opts.lastTxId ?? id,
+    updatedAt: serverTimestamp(),
+  };
   const batch = writeBatch(firestore);
   batch.set(doc(firestore, `users/${UID}/transactions/${id}`), tx, {merge: true});
   if (opts.bump !== false) {
-    batch.set(doc(firestore, `users/${UID}/usage/${day}`), {
-      [opts.bumpType ?? type]: increment(opts.by ?? 1),
-      lastTxId: opts.lastTxId ?? id,
-      updatedAt: serverTimestamp(),
-    }, {merge: true});
+    batch.set(doc(firestore, `users/${UID}/usage/${day}`), bump, {merge: true});
+  }
+  if (opts.bump !== false && opts.lifetime !== false) {
+    batch.set(doc(firestore, LIFETIME), bump, {merge: true});
   }
   return batch.commit();
 }
+
+const LIFETIME = `users/${UID}/usage/lifetime`;
 
 function today(offset = IST) {
   return usageDay(new Date(), offset);
@@ -106,33 +114,45 @@ function plan(name, {status = "active", days = 20} = {}) {
 }
 
 describe("free plan", () => {
-  test("allows 20 entries a day in any mix, and refuses the 21st", async () => {
-    for (let i = 1; i <= 10; i++) {
+  test("allows 30 entries in total in any mix, and refuses the 31st", async () => {
+    for (let i = 1; i <= 15; i++) {
       await assertSucceeds(addCounted(db(), `in-${i}`, "income"));
       await assertSucceeds(addCounted(db(), `ex-${i}`, "expense"));
     }
-    await assertFails(addCounted(db(), "in-11", "income"));
-    await assertFails(addCounted(db(), "ex-11", "expense"));
+    await assertFails(addCounted(db(), "in-16", "income"));
+    await assertFails(addCounted(db(), "ex-16", "expense"));
   });
 
-  test("all 20 can be expenses", async () => {
-    await seed(`users/${UID}/usage/${today()}`, {expense: 19, lastTxId: "x"});
-    await assertSucceeds(addCounted(db(), "ex-20", "expense"));
-    await assertFails(addCounted(db(), "ex-21", "expense"));
+  test("all 30 can be expenses", async () => {
+    await seed(LIFETIME, {expense: 29, lastTxId: "x"});
+    await assertSucceeds(addCounted(db(), "ex-30", "expense"));
+    await assertFails(addCounted(db(), "ex-31", "expense"));
   });
 
   test("income and expense share the allowance", async () => {
-    await seed(`users/${UID}/usage/${today()}`, {
-      income: 15, expense: 5, lastTxId: "x",
-    });
-    await assertFails(addCounted(db(), "in-16", "income"));
-    await assertFails(addCounted(db(), "ex-6", "expense"));
+    await seed(LIFETIME, {income: 20, expense: 10, lastTxId: "x"});
+    await assertFails(addCounted(db(), "in-21", "income"));
+    await assertFails(addCounted(db(), "ex-11", "expense"));
+  });
+
+  test("the free entries do not come back on a new day", async () => {
+    // Nothing today, but 30 used on earlier days.
+    await seed(LIFETIME, {income: 12, expense: 18, lastTxId: "x"});
+    await assertFails(addCounted(db(), "in-1", "income"));
+  });
+
+  test("there is no daily limit within the 30", async () => {
+    await seed(`users/${UID}/usage/${today()}`, {expense: 25, lastTxId: "x"});
+    await seed(LIFETIME, {expense: 25, lastTxId: "x"});
+    await assertSucceeds(addCounted(db(), "ex-26", "expense"));
   });
 });
 
 describe("paid plans", () => {
   async function allowsUpTo(planName, limit) {
     await seed(`users/${UID}`, plan(planName));
+    // Far past the free 30: a paid plan only counts the day.
+    await seed(LIFETIME, {income: 400, expense: 100, lastTxId: "x"});
     await seed(`users/${UID}/usage/${today()}`, {
       income: limit - 1 - 5, expense: 5, lastTxId: "x",
     });
@@ -152,20 +172,33 @@ describe("paid plans", () => {
 
   test("an expired plan falls back to the free limit", async () => {
     await seed(`users/${UID}`, plan("premium", {days: -1}));
-    await seed(`users/${UID}/usage/${today()}`, {income: 20, lastTxId: "x"});
-    await assertFails(addCounted(db(), "in-21", "income"));
+    await seed(LIFETIME, {income: 30, lastTxId: "x"});
+    await assertFails(addCounted(db(), "in-31", "income"));
   });
 
   test("a plan on hold falls back to the free limit", async () => {
     await seed(`users/${UID}`, plan("premium", {status: "on_hold"}));
-    await seed(`users/${UID}/usage/${today()}`, {expense: 20, lastTxId: "x"});
-    await assertFails(addCounted(db(), "ex-21", "expense"));
+    await seed(LIFETIME, {expense: 30, lastTxId: "x"});
+    await assertFails(addCounted(db(), "ex-31", "expense"));
   });
 });
 
 describe("the counter cannot be skipped or gamed", () => {
   test("a new entry without its counter bump is refused", async () => {
     await assertFails(addCounted(db(), "in-1", "income", {bump: false}));
+  });
+
+  test("a new entry without its lifetime bump is refused", async () => {
+    await assertFails(addCounted(db(), "in-1", "income", {lifetime: false}));
+  });
+
+  test("the lifetime counter cannot be lowered, reset or deleted", async () => {
+    await seed(LIFETIME, {income: 30, lastTxId: "x"});
+    await assertFails(setDoc(doc(db(), LIFETIME), {
+      income: 0, lastTxId: "x", updatedAt: serverTimestamp(),
+    }));
+    await assertFails(updateDoc(doc(db(), LIFETIME), {income: increment(-1)}));
+    await assertFails(deleteDoc(doc(db(), LIFETIME)));
   });
 
   test("one bump cannot cover two new entries", async () => {
