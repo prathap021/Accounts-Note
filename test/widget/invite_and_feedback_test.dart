@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:go_router/go_router.dart';
@@ -18,6 +19,7 @@ class _FakeReferrals implements ReferralRepository {
     this.rewards = 0,
     this.owed = 0,
     this.redeemResult,
+    this.failLoad = false,
   });
 
   final bool redeemed;
@@ -26,22 +28,25 @@ class _FakeReferrals implements ReferralRepository {
   final int rewards;
   final int owed;
   Result<void>? redeemResult;
+  bool failLoad;
   final redeemedCodes = <String>[];
 
   @override
-  Future<Result<ReferralInfo>> myCode() async => Result.success(
-    ReferralInfo(
-      code: 'ABCD2345',
-      rewards: rewards,
-      referrals: referrals,
-      paid: paid,
-      perReward: 7,
-      max: 3,
-      days: 365,
-      owed: owed,
-      redeemed: redeemed,
-    ),
-  );
+  Future<Result<ReferralInfo>> myCode() async => failLoad
+      ? Result.failure(const AppFailure('offline'))
+      : Result.success(
+          ReferralInfo(
+            code: 'ABCD2345',
+            rewards: rewards,
+            referrals: referrals,
+            paid: paid,
+            perReward: 7,
+            max: 3,
+            days: 365,
+            owed: owed,
+            redeemed: redeemed,
+          ),
+        );
 
   @override
   Future<Result<void>> redeem(String code) async {
@@ -122,12 +127,18 @@ void main() {
         _FakeReferrals(redeemResult: Result.success(null)),
       );
 
-      await tester.enterText(find.byKey(const Key('referral-code')), 'wxyz 6789');
+      await tester.enterText(
+        find.byKey(const Key('referral-code')),
+        'wxyz 6789',
+      );
       await tester.tap(find.byKey(const Key('referral-redeem')));
       await tester.pumpAndSettle();
 
       expect(fake.redeemedCodes, ['wxyz 6789']);
-      expect(find.text('Code accepted. Thank you for joining!'), findsOneWidget);
+      expect(
+        find.text('Code accepted. Thank you for joining!'),
+        findsOneWidget,
+      );
       expect(find.textContaining('Premium is yours'), findsNothing);
     });
 
@@ -136,12 +147,17 @@ void main() {
         tester,
         _FakeReferrals(
           redeemResult: Result.failure(
-            const AppFailure('That is your own code. Share it with a friend instead.'),
+            const AppFailure(
+              'That is your own code. Share it with a friend instead.',
+            ),
           ),
         ),
       );
 
-      await tester.enterText(find.byKey(const Key('referral-code')), 'ABCD2345');
+      await tester.enterText(
+        find.byKey(const Key('referral-code')),
+        'ABCD2345',
+      );
       await tester.tap(find.byKey(const Key('referral-redeem')));
       await tester.pumpAndSettle();
 
@@ -228,7 +244,11 @@ void main() {
       expect(sent.single.type, FeedbackType.idea);
       expect(sent.single.message, 'Please add a widget');
       expect(sent.single.email, isFalse);
-      expect(find.text('Send feedback'), findsNothing, reason: 'the screen closed');
+      expect(
+        find.text('Send feedback'),
+        findsNothing,
+        reason: 'the screen closed',
+      );
       expect(find.textContaining('Thank you'), findsOneWidget);
     });
 
@@ -259,7 +279,70 @@ void main() {
       await tester.tap(find.byKey(const Key('feedback-send')));
       await tester.pumpAndSettle();
 
-      expect(find.textContaining('sent when you are back online'), findsOneWidget);
+      expect(
+        find.textContaining('sent when you are back online'),
+        findsOneWidget,
+      );
+    });
+  });
+
+  group('Invite extras', () {
+    Future<void> pump(WidgetTester tester, _FakeReferrals fake) async {
+      bigScreen(tester);
+      await tester.pumpWidget(
+        ProviderScope(
+          overrides: [referralRepositoryProvider.overrideWithValue(fake)],
+          child: const MaterialApp(home: InviteScreen()),
+        ),
+      );
+      await tester.pumpAndSettle();
+    }
+
+    final messenger =
+        TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
+    const share = MethodChannel('dev.fluttercommunity.plus/share');
+    tearDown(() => messenger.setMockMethodCallHandler(share, null));
+
+    testWidgets('copying the code confirms it', (tester) async {
+      await pump(tester, _FakeReferrals());
+      await tester.tap(find.byKey(const Key('copy-referral-code')));
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 300));
+      expect(find.text('Code copied'), findsOneWidget);
+    });
+
+    testWidgets('sharing opens the share sheet', (tester) async {
+      var shared = 0;
+      messenger.setMockMethodCallHandler(share, (call) async {
+        shared++;
+        return 'dev.fluttercommunity.plus/share/success';
+      });
+      await pump(tester, _FakeReferrals());
+      await tester.tap(find.byKey(const Key('invite-share')));
+      await tester.pumpAndSettle();
+      expect(shared, 1);
+    });
+
+    testWidgets('a share sheet that fails is reported', (tester) async {
+      messenger.setMockMethodCallHandler(
+        share,
+        (call) async => throw PlatformException(code: 'x'),
+      );
+      await pump(tester, _FakeReferrals());
+      await tester.tap(find.byKey(const Key('invite-share')));
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 300));
+      expect(find.byType(SnackBar), findsOneWidget);
+    });
+
+    testWidgets('a code that cannot load offers a retry', (tester) async {
+      final fake = _FakeReferrals(failLoad: true);
+      await pump(tester, fake);
+      expect(find.textContaining('Could not load your code'), findsOneWidget);
+      fake.failLoad = false;
+      await tester.tap(find.text('Try again'));
+      await tester.pumpAndSettle();
+      expect(find.text('ABCD 2345'), findsOneWidget);
     });
   });
 }

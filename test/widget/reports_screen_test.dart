@@ -5,7 +5,6 @@ import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:accounts_note/core/constants/app_constants.dart';
 import 'package:accounts_note/features/reports/reports_screen.dart';
-import 'package:accounts_note/models/transaction_model.dart';
 import 'package:accounts_note/providers/transaction_provider.dart';
 
 import '../support/app_harness.dart';
