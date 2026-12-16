@@ -4,9 +4,7 @@ import 'package:firebase_auth_mocks/firebase_auth_mocks.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:google_sign_in_platform_interface/google_sign_in_platform_interface.dart';
 import 'package:mock_exceptions/mock_exceptions.dart';
-import 'package:plugin_platform_interface/plugin_platform_interface.dart';
 import 'package:accounts_note/core/theme/app_theme.dart';
 import 'package:accounts_note/data/repositories/auth_repository.dart';
 import 'package:accounts_note/features/auth/login_screen.dart';
@@ -14,38 +12,8 @@ import 'package:accounts_note/providers/auth_provider.dart';
 import 'package:accounts_note/providers/sync_provider.dart';
 
 import '../support/app_harness.dart';
+import '../support/fake_google_sign_in.dart';
 import '../support/fixtures.dart';
-
-class _Google extends GoogleSignInPlatform with MockPlatformInterfaceMixin {
-  @override
-  Future<void> init(InitParameters params) async {}
-  @override
-  bool supportsAuthenticate() => true;
-  @override
-  bool authorizationRequiresUserInteraction() => false;
-  @override
-  Future<AuthenticationResults> authenticate(AuthenticateParameters p) async =>
-      const AuthenticationResults(
-        user: GoogleSignInUserData(email: 'g@example.com', id: 'g'),
-        authenticationTokens: AuthenticationTokenData(idToken: 't'),
-      );
-  @override
-  Future<ClientAuthorizationTokenData?> clientAuthorizationTokensForScopes(
-    ClientAuthorizationTokensForScopesParameters p,
-  ) async => null;
-  @override
-  Future<void> signOut(SignOutParams params) async {}
-  @override
-  Future<void> disconnect(DisconnectParams params) async {}
-  @override
-  Future<AuthenticationResults?>? attemptLightweightAuthentication(
-    AttemptLightweightAuthenticationParameters params,
-  ) => null;
-  @override
-  Future<ServerAuthorizationTokenData?> serverAuthorizationTokensForScopes(
-    ServerAuthorizationTokensForScopesParameters params,
-  ) async => null;
-}
 
 MockUser _user() => MockUser(uid: 'uid-1', email: 'a.person@example.com');
 
@@ -53,7 +21,7 @@ AuthRepository _repo(MockFirebaseAuth auth) =>
     AuthRepository(auth: auth, firestore: FakeFirebaseFirestore());
 
 void main() {
-  setUp(() => GoogleSignInPlatform.instance = _Google());
+  setUp(() => GoogleSignInPlatform.instance = FakeGoogleSignIn());
 
   Future<MockFirebaseAuth> pump(WidgetTester tester) async {
     tester.view.physicalSize = const Size(900, 1400);
