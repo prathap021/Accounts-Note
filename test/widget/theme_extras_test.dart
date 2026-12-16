@@ -1,3 +1,4 @@
+// ignore_for_file: prefer_const_constructors
 import 'package:fake_cloud_firestore/fake_cloud_firestore.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -26,7 +27,7 @@ void main() {
             theme: theme,
             home: Scaffold(
               body: Column(
-                children: const [
+                children: const <Widget>[
                   Switch(value: true, onChanged: null),
                   Switch(value: false, onChanged: null),
                   BalanceHeroCard(
