@@ -298,4 +298,37 @@ void main() {
       expect(find.textContaining('You can add more tomorrow'), findsOneWidget);
     });
   });
+
+  for (final (status, text) in [
+    ('grace', 'Payment problem'),
+    ('on_hold', 'On hold'),
+    ('paused', 'Paused'),
+    ('expired', 'ended'),
+  ]) {
+    testWidgets('a plan in "$status" explains itself', (tester) async {
+      await backend.grant(
+        uid,
+        SubscriptionPlan.premium,
+        status: status,
+        autoRenewing: false,
+      );
+      await pumpScreen(tester);
+      expect(find.textContaining(text), findsWidgets);
+    });
+  }
+
+  testWidgets('a paid subscriber sees how to manage it', (tester) async {
+    await backend.grant(uid, SubscriptionPlan.premium);
+    await pumpScreen(tester);
+    expect(find.textContaining('Renews on'), findsOneWidget);
+    expect(find.textContaining('Manage'), findsWidgets);
+  });
+
+  testWidgets('the back arrow goes home when there is nowhere to pop', (
+    tester,
+  ) async {
+    await pumpScreen(tester);
+    await tester.tap(find.byTooltip('Back'));
+    await tester.pumpAndSettle();
+  });
 }

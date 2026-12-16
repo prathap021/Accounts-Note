@@ -304,11 +304,22 @@ void main() {
     tearDown(() => messenger.setMockMethodCallHandler(share, null));
 
     testWidgets('copying the code confirms it', (tester) async {
+      String? copied;
+      messenger.setMockMethodCallHandler(SystemChannels.platform, (call) async {
+        if (call.method == 'Clipboard.setData') {
+          copied = (call.arguments as Map)['text'] as String?;
+        }
+        return null;
+      });
+      addTearDown(
+        () => messenger.setMockMethodCallHandler(SystemChannels.platform, null),
+      );
       await pump(tester, _FakeReferrals());
       await tester.tap(find.byKey(const Key('copy-referral-code')));
       await tester.pump();
       await tester.pump(const Duration(milliseconds: 300));
       expect(find.text('Code copied'), findsOneWidget);
+      expect(copied, 'ABCD2345');
     });
 
     testWidgets('sharing opens the share sheet', (tester) async {
