@@ -18,7 +18,8 @@ class _OnboardingScreenState extends ConsumerState<OnboardingScreen> {
   final PageController _pageController = PageController();
   int _currentPage = 0;
 
-  static const _pageCount = 2;
+  static const _pageCount = 4;
+  static const _lastPage = _pageCount - 1;
 
   @override
   void dispose() {
@@ -36,7 +37,7 @@ class _OnboardingScreenState extends ConsumerState<OnboardingScreen> {
   }
 
   void _next() {
-    if (_currentPage == 0) {
+    if (_currentPage < _lastPage) {
       _pageController.nextPage(
         duration: const Duration(milliseconds: 400),
         curve: Curves.easeInOutCubic,
@@ -44,6 +45,15 @@ class _OnboardingScreenState extends ConsumerState<OnboardingScreen> {
     } else {
       _finishOnboarding();
     }
+  }
+
+  /// Skips the tour, not the privacy page: that is still acknowledged.
+  void _skip() {
+    _pageController.animateToPage(
+      _lastPage,
+      duration: const Duration(milliseconds: 400),
+      curve: Curves.easeInOutCubic,
+    );
   }
 
   @override
@@ -61,6 +71,58 @@ class _OnboardingScreenState extends ConsumerState<OnboardingScreen> {
                   onPageChanged: (index) => setState(() => _currentPage = index),
                   children: const [
                     _IntroPage(),
+                    _TourPage(
+                      icon: Icons.add_circle_outline_rounded,
+                      title: 'Record every\nentry',
+                      intro:
+                          'Tap Add to log income or an expense, with a category and a note.',
+                      rows: [
+                        _FeatureRow(
+                          icon: Icons.swipe_left_rounded,
+                          title: 'Edit, delete, undo',
+                          description:
+                              'Swipe an entry left in Activity to delete it. Undo brings it back.',
+                        ),
+                        _FeatureRow(
+                          icon: Icons.account_balance_wallet_outlined,
+                          title: 'Accounts and cards',
+                          description:
+                              'Track cash, bank accounts and credit cards, and move money between them.',
+                        ),
+                        _FeatureRow(
+                          icon: Icons.cloud_off_rounded,
+                          title: 'Works offline',
+                          description:
+                              'Add entries without internet. They sync when you are back online.',
+                        ),
+                      ],
+                    ),
+                    _TourPage(
+                      icon: Icons.insights_rounded,
+                      title: 'Plan and\nunderstand',
+                      intro:
+                          'Set limits, automate the regular ones, and see where the month went.',
+                      rows: [
+                        _FeatureRow(
+                          icon: Icons.savings_outlined,
+                          title: 'Monthly budgets',
+                          description:
+                              'Set a limit for a category, or for everything, and get a warning as you near it.',
+                        ),
+                        _FeatureRow(
+                          icon: Icons.event_repeat_rounded,
+                          title: 'Recurring entries',
+                          description:
+                              'Salary, rent and EMIs are added for you on their due dates.',
+                        ),
+                        _FeatureRow(
+                          icon: Icons.bar_chart_rounded,
+                          title: 'Week, month and year',
+                          description:
+                              'Switch the period in Reports, and export it as a PDF or Excel file.',
+                        ),
+                      ],
+                    ),
                     _PrivacyPage(),
                   ],
                 ),
@@ -87,6 +149,12 @@ class _OnboardingScreenState extends ConsumerState<OnboardingScreen> {
                         ),
                       ),
                     ),
+                    if (_currentPage < _lastPage)
+                      TextButton(
+                        key: const Key('onboarding-skip'),
+                        onPressed: _skip,
+                        child: const Text('Skip'),
+                      ),
                     FilledButton(
                       onPressed: _next,
                       style: FilledButton.styleFrom(
@@ -95,7 +163,7 @@ class _OnboardingScreenState extends ConsumerState<OnboardingScreen> {
                           vertical: AppSpacing.lg,
                         ),
                       ),
-                      child: Text(_currentPage == 0 ? 'Next' : 'Acknowledge'),
+                      child: Text(_currentPage < _lastPage ? 'Next' : 'Acknowledge'),
                     ),
                   ],
                 ),
@@ -164,6 +232,70 @@ class _IntroPage extends StatelessWidget {
             description:
                 'Your data syncs securely to your account in the cloud.',
           ),
+        ],
+      ),
+    );
+  }
+}
+
+/// One step of the first-run tour: a headline, one line, and a few rows.
+class _TourPage extends StatelessWidget {
+  final IconData icon;
+  final String title;
+  final String intro;
+  final List<_FeatureRow> rows;
+
+  const _TourPage({
+    required this.icon,
+    required this.title,
+    required this.intro,
+    required this.rows,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final scheme = theme.colorScheme;
+
+    return SingleChildScrollView(
+      padding: const EdgeInsets.symmetric(
+        horizontal: AppSpacing.xl,
+        vertical: AppSpacing.xxl,
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Container(
+            padding: const EdgeInsets.all(AppSpacing.xl),
+            decoration: BoxDecoration(
+              color: scheme.primary.withValues(alpha: 0.12),
+              shape: BoxShape.circle,
+            ),
+            child: Icon(icon, size: 40, color: scheme.primary),
+          ),
+          const SizedBox(height: AppSpacing.xxl),
+          Text(
+            title,
+            style: theme.textTheme.displaySmall?.copyWith(
+              fontWeight: FontWeight.w800,
+              letterSpacing: -1.2,
+              height: 1.1,
+              color: scheme.onSurface,
+            ),
+          ),
+          const SizedBox(height: AppSpacing.md),
+          Text(
+            intro,
+            style: theme.textTheme.bodyLarge?.copyWith(
+              color: scheme.onSurfaceVariant,
+              height: 1.5,
+            ),
+          ),
+          const SizedBox(height: AppSpacing.xxl),
+          for (var i = 0; i < rows.length; i++) ...[
+            if (i > 0) const SizedBox(height: AppSpacing.lg),
+            rows[i],
+          ],
         ],
       ),
     );

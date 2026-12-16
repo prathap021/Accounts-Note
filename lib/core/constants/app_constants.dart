@@ -107,6 +107,12 @@ class AppLinks {
   /// set, the item is hidden on iOS; Android needs nothing.
   static const String? appStoreId = null;
 
+  /// The link "Share app" sends: this app's store page on the platform the
+  /// user is on.
+  static String storePage({required bool ios}) => ios
+      ? 'https://apps.apple.com/app/id$appStoreId'
+      : 'https://play.google.com/store/apps/details?id=$androidPackage';
+
   /// Where the user cancels or changes a subscription. Neither store lets an
   /// app cancel on the user's behalf, so the plan screen links here.
   static String manageSubscription({

@@ -5,6 +5,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:image_picker/image_picker.dart';
+import 'package:share_plus/share_plus.dart';
 import 'package:url_launcher/url_launcher.dart';
 
 
@@ -13,6 +14,7 @@ import '../../core/constants/currencies.dart';
 import '../../core/services/app_review_service.dart';
 import '../../core/theme/app_theme.dart';
 import '../../core/theme/responsive.dart';
+import '../../core/utils/app_log.dart';
 import '../../core/utils/greeting.dart';
 import '../../widgets/user_avatar.dart';
 import '../lock/pin_setup_sheet.dart';
@@ -65,6 +67,27 @@ class SettingsScreen extends ConsumerWidget {
     final ok = await launchUrl(uri, mode: LaunchMode.externalApplication);
     if (!ok && context.mounted) {
       SnackbarHelper.showError(context, userFacingError());
+    }
+  }
+
+  /// Opens the system share sheet with a short message and the store link.
+  /// The user can edit the message in the app they share it to.
+  Future<void> _shareApp(BuildContext context) async {
+    try {
+      await SharePlus.instance.share(
+        ShareParams(
+          subject: 'Accounts Note',
+          text:
+              'I track my income and expenses with Accounts Note: offline '
+              'entries, monthly budgets and reports. Try it: '
+              '${AppLinks.storePage(ios: Platform.isIOS)}',
+        ),
+      );
+    } catch (e) {
+      appLog('Share app failed: $e');
+      if (context.mounted) {
+        SnackbarHelper.showError(context, userFacingError());
+      }
     }
   }
 
@@ -387,6 +410,13 @@ class SettingsScreen extends ConsumerWidget {
           const SectionLabel('About'),
           _SettingsGroup(
             children: [
+              if (Platform.isAndroid || AppLinks.appStoreId != null)
+                _SettingsTile(
+                  icon: Icons.ios_share_rounded,
+                  title: 'Share app',
+                  subtitle: 'Tell a friend about Accounts Note',
+                  onTap: () => _shareApp(context),
+                ),
               if (Platform.isAndroid || AppLinks.appStoreId != null)
                 _SettingsTile(
                   icon: Icons.star_rate_rounded,

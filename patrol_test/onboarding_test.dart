@@ -14,6 +14,10 @@ void main() {
       expect($('Log in seconds'), findsOneWidget);
 
       await $('Next').tap();
+      await $('Record every\nentry').waitUntilVisible();
+      await $('Next').tap();
+      await $('Plan and\nunderstand').waitUntilVisible();
+      await $('Next').tap();
       await $('Privacy first').waitUntilVisible();
 
       await $('Acknowledge').tap();
@@ -62,12 +66,16 @@ void main() {
       1000,
     );
     await $.pumpAndTrySettle();
+    await $('Record every\nentry').waitUntilVisible();
 
+    // Skip leaves the tour but not the privacy page.
+    await $('Skip').tap();
     await $('Privacy first').waitUntilVisible();
     expect(
       $('Acknowledge'),
       findsOneWidget,
       reason: 'the last page offers to finish, not to go further',
     );
+    expect($('Skip'), findsNothing);
   });
 }
