@@ -129,7 +129,9 @@ class SubscriptionScreen extends ConsumerWidget {
             spacing: AppSpacing.sm,
             runSpacing: AppSpacing.sm,
             children: [
-              if (status.plan.isPaid && status.platform != null)
+              if (status.plan.isPaid &&
+                  status.platform != null &&
+                  !status.isReferral)
                 TextButton.icon(
                   onPressed: () => launchUrl(
                     Uri.parse(
@@ -203,6 +205,11 @@ class _StatusCard extends StatelessWidget {
         ? null
         : DateFormat.yMMMd().format(status.expiresAt!);
     if (!status.plan.isPaid) return 'No subscription';
+    if (status.isReferral) {
+      return plan.isPaid
+          ? 'Free month from a referral · ${status.plan.title} until $date'
+          : 'Your free referral month ended${date == null ? '' : ' on $date'}';
+    }
     return switch (status.state) {
       SubscriptionState.active when status.autoRenewing && plan.isPaid =>
         'Renews on $date',

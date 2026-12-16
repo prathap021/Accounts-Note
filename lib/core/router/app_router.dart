@@ -3,6 +3,8 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:accounts_note/core/constants/app_constants.dart';
 
+import '../../features/feedback/feedback_screen.dart';
+import '../../features/invite/invite_screen.dart';
 import '../../features/accounts/accounts_screen.dart';
 import '../../features/auth/login_screen.dart';
 import '../../features/auth/verify_email_screen.dart';
@@ -122,6 +124,8 @@ final routerProvider = Provider<GoRouter>((ref) {
       ),
       GoRoute(path: '/categories', builder: (_, _) => const CategoriesScreen()),
       GoRoute(path: '/accounts', builder: (_, _) => const AccountsScreen()),
+      GoRoute(path: '/invite', builder: (_, _) => const InviteScreen()),
+      GoRoute(path: '/feedback', builder: (_, _) => const FeedbackScreen()),
       GoRoute(
         path: '/credit-cards',
         builder: (_, _) => const CreditCardsScreen(),

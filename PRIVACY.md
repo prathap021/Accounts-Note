@@ -1,6 +1,6 @@
 # Accounts Note privacy policy
 
-_Last updated: 5 December 2026_
+_Last updated: 16 December 2026_
 
 Accounts Note ("the app") is a personal income and expense tracker,
 published by Prathap A. This policy explains what the app stores, where, why,
@@ -27,6 +27,13 @@ and the choices you have.
 - **Your subscription**: the plan you bought and when it renews or ends, as
   confirmed by Google Play or the App Store. Payment details stay with the
   store; the app never sees them.
+- **Feedback you send**: the message you type in Send feedback, its type,
+  your account ID, the app version and your phone type (Android or iPhone), and
+  your email address only if you leave "Include my email" on. It is used to fix
+  problems and reply to you. Your entries are never included.
+- **Referral codes**: a short code made for your account, who referred you if
+  you entered a friend's code, and how many friends joined with yours, to give
+  each of you the free month.
 - **Settings**: currency, theme, reminders, the month start day and similar
   preferences, on your phone.
 

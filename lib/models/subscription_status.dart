@@ -87,11 +87,16 @@ class SubscriptionStatus extends Equatable {
 
   bool isActive([DateTime? now]) => effectivePlan(now).isPaid;
 
+  /// Premium given for a referral, not bought: there is no store
+  /// subscription behind it to renew, manage or re-check.
+  bool get isReferral => platform == 'referral';
+
   /// Had a paid plan whose period has run out, so the store may have renewed
   /// it without the backend hearing yet. Worth asking the backend to check.
   bool needsRefresh([DateTime? now]) {
     final end = expiresAt;
     return plan.isPaid &&
+        !isReferral &&
         end != null &&
         !end.isAfter(now ?? DateTime.now()) &&
         state != SubscriptionState.expired;
