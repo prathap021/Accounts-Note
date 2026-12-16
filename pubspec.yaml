@@ -102,6 +102,8 @@ dev_dependencies:
   workmanager_android: ^0.10.9
   workmanager_platform_interface: ^0.10.5
   flutter_image_compress_platform_interface: ^1.1.0
+  geolocator_platform_interface: ^4.4.1
+  geocoding_platform_interface: ^5.0.0
   fake_cloud_firestore: ^4.2.0
   firebase_auth_mocks: ^0.15.2
   mock_exceptions: ^0.8.2
