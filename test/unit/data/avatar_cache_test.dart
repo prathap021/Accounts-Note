@@ -1,6 +1,7 @@
 import 'dart:io';
 import 'dart:typed_data';
 
+import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:accounts_note/core/services/avatar_cache.dart';
 
@@ -74,7 +75,9 @@ void main() {
     // The widget renders initials while this is in flight, so a thrown
     // SocketException here would land as an unhandled async error rather than
     // anywhere a user could see it.
-    final cache = cacheWith((_) async => throw const SocketException('offline'));
+    final cache = cacheWith(
+      (_) async => throw const SocketException('offline'),
+    );
     expect(await cache.load(url), isNull);
   });
 
@@ -133,10 +136,12 @@ void main() {
 
   test('works with no disk at all, for the lifetime of the process', () async {
     var calls = 0;
-    final cache = AvatarCache(fetcher: (_) async {
-      calls++;
-      return bytes;
-    });
+    final cache = AvatarCache(
+      fetcher: (_) async {
+        calls++;
+        return bytes;
+      },
+    );
 
     expect(cache.hasDiskCache, isFalse);
     expect(await cache.load(url), bytes);
@@ -232,6 +237,86 @@ void main() {
       // filesystem's name limit.
       final name = AvatarCache.fileNameFor(url);
       expect(name, matches(RegExp(r'^[0-9a-f]{40}\.img$')));
+    });
+  });
+
+  group('the real HTTP fetcher', () {
+    late HttpServer server;
+
+    setUp(() async {
+      server = await HttpServer.bind(InternetAddress.loopbackIPv4, 0);
+      server.listen((req) async {
+        switch (req.uri.path) {
+          case '/ok':
+            req.response.add(const [9, 8, 7]);
+          case '/empty':
+            break;
+          default:
+            req.response.statusCode = HttpStatus.notFound;
+            req.response.write('nope');
+        }
+        await req.response.close();
+      });
+    });
+    tearDown(() => server.close(force: true));
+
+    String at(String path) => 'http://127.0.0.1:${server.port}$path';
+
+    test('downloads a photo and keeps it on disk', () async {
+      final cache = AvatarCache(directory: dir);
+      expect(await cache.load(at('/ok')), [9, 8, 7]);
+      final again = AvatarCache(directory: dir);
+      expect(again.hasDiskCache, isTrue);
+      expect(await again.load(at('/ok')), [9, 8, 7]);
+    });
+
+    test('an error status or an empty body is no photo', () async {
+      final cache = AvatarCache(directory: dir);
+      expect(await cache.load(at('/missing')), isNull);
+      expect(await cache.load(at('/empty')), isNull);
+    });
+
+    test('an unreachable host is no photo', () async {
+      final port = server.port;
+      await server.close(force: true);
+      final cache = AvatarCache(directory: dir);
+      expect(await cache.load('http://127.0.0.1:$port/ok'), isNull);
+      expect(await cache.load('not a url at all'), isNull);
+    });
+  });
+
+  group('init', () {
+    test('finds the support directory and creates the cache folder', () async {
+      TestWidgetsFlutterBinding.ensureInitialized();
+      final base = Directory.systemTemp.createTempSync('avatar_init');
+      addTearDown(() => base.deleteSync(recursive: true));
+      final messenger =
+          TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
+      const channel = MethodChannel('plugins.flutter.io/path_provider');
+      messenger.setMockMethodCallHandler(channel, (call) async => base.path);
+      addTearDown(() => messenger.setMockMethodCallHandler(channel, null));
+
+      final cache = AvatarCache();
+      expect(cache.hasDiskCache, isFalse);
+      await cache.init();
+      expect(cache.hasDiskCache, isTrue);
+      await cache.init();
+      expect(Directory('${base.path}/avatar_cache').existsSync(), isTrue);
+    });
+
+    test('a missing support directory leaves a memory-only cache', () async {
+      TestWidgetsFlutterBinding.ensureInitialized();
+      final messenger =
+          TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
+      const channel = MethodChannel('plugins.flutter.io/path_provider');
+      messenger.setMockMethodCallHandler(
+        channel,
+        (call) async => throw PlatformException(code: 'x'),
+      );
+      addTearDown(() => messenger.setMockMethodCallHandler(channel, null));
+      final cache = AvatarCache();
+      await cache.init();
+      expect(cache.hasDiskCache, isFalse);
     });
   });
 }
