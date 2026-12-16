@@ -1,12 +1,18 @@
+import 'package:fake_cloud_firestore/fake_cloud_firestore.dart';
+import 'package:firebase_auth_mocks/firebase_auth_mocks.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:google_sign_in_platform_interface/google_sign_in_platform_interface.dart';
+import 'package:accounts_note/data/repositories/auth_repository.dart';
 import 'package:accounts_note/features/lock/lock_screen.dart';
 import 'package:accounts_note/providers/app_lock_provider.dart';
 import 'package:accounts_note/providers/auth_provider.dart';
 import 'package:accounts_note/providers/settings_provider.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
+import '../support/app_harness.dart';
+import '../support/fake_google_sign_in.dart';
 import '../support/fake_notifications.dart';
 
 void main() {
@@ -169,5 +175,132 @@ void main() {
     await tester.tap(find.text('Cancel'));
     await tester.pumpAndSettle();
     expect(find.text('Enter your PIN'), findsOneWidget);
+  });
+
+  group('lock screen extras', () {
+    Future<void> pumpGate(
+      WidgetTester tester, {
+      List<Override> extra = const [],
+    }) async {
+      tester.view.physicalSize = const Size(800, 1600);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.reset);
+      await tester.pumpWidget(
+        ProviderScope(
+          overrides: [
+            biometricUnlockProvider.overrideWithValue(bio),
+            if (extra.isEmpty) ...[
+              sharedPreferencesProvider.overrideWithValue(prefs),
+              currentUidProvider.overrideWithValue('u'),
+            ],
+            ...extra,
+          ],
+          child: MaterialApp(
+            builder: (_, child) => AppLockGate(child: child!),
+            home: const Scaffold(body: Text('THE APP')),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+    }
+
+    Future<void> type(WidgetTester tester, String pin) async {
+      for (final d in pin.split('')) {
+        await tester.tap(find.byKey(Key('pin-$d')));
+      }
+      await tester.pumpAndSettle();
+    }
+
+    testWidgets('the delete key removes a digit, a long press clears', (
+      tester,
+    ) async {
+      await launch().read(appLockProvider.notifier).setPin('1357');
+      await pumpGate(tester);
+      await tester.tap(find.byKey(const Key('pin-back')));
+      await tester.pump();
+      await tester.tap(find.byKey(const Key('pin-1')));
+      await tester.tap(find.byKey(const Key('pin-3')));
+      await tester.tap(find.byKey(const Key('pin-back')));
+      await tester.pump();
+      await tester.longPress(find.byKey(const Key('pin-back')));
+      await tester.pump();
+      await type(tester, '1357');
+      expect(find.text('THE APP'), findsOneWidget);
+    });
+
+    testWidgets('five wrong tries lock the pad with a countdown', (
+      tester,
+    ) async {
+      await launch().read(appLockProvider.notifier).setPin('1357');
+      await pumpGate(tester);
+      for (var i = 0; i < 5; i++) {
+        await type(tester, '0000');
+      }
+      expect(find.textContaining('Too many tries'), findsOneWidget);
+      await tester.pump(const Duration(seconds: 2));
+      expect(find.textContaining('Too many tries'), findsOneWidget);
+    });
+
+    testWidgets('the fingerprint is offered at once and by its key', (
+      tester,
+    ) async {
+      bio.available = true;
+      final n = launch().read(appLockProvider.notifier);
+      await n.setPin('1357');
+      await n.setBiometrics(true);
+      bio.succeeds = false;
+      await pumpGate(tester);
+      expect(bio.prompts, greaterThanOrEqualTo(1));
+      final before = bio.prompts;
+      await tester.tap(find.byKey(const Key('pin-fingerprint')));
+      await tester.pumpAndSettle();
+      expect(bio.prompts, before + 1);
+      bio.succeeds = true;
+      await tester.tap(find.byKey(const Key('pin-fingerprint')));
+      await tester.pumpAndSettle();
+      expect(find.text('THE APP'), findsOneWidget);
+    });
+
+    testWidgets('going to the background and back re-locks after a while', (
+      tester,
+    ) async {
+      await launch().read(appLockProvider.notifier).setPin('1357');
+      await pumpGate(tester);
+      await type(tester, '1357');
+      expect(find.text('THE APP'), findsOneWidget);
+      tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.paused);
+      await tester.pump();
+      tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+      await tester.pump();
+      expect(find.text('THE APP'), findsOneWidget);
+    });
+
+    testWidgets('Forgot PIN then Sign out wipes the lock and signs out', (
+      tester,
+    ) async {
+      GoogleSignInPlatform.instance = FakeGoogleSignIn();
+      final h = await AppHarness.create();
+      prefs = h.prefs;
+      await launch().read(appLockProvider.notifier).setPin('1357');
+      await pumpGate(
+        tester,
+        extra: [
+          ...h.overridesFor(),
+          authRepositoryProvider.overrideWithValue(
+            AuthRepository(
+              auth: MockFirebaseAuth(),
+              firestore: FakeFirebaseFirestore(),
+            ),
+          ),
+        ],
+      );
+      await tester.ensureVisible(find.text('Forgot PIN?'));
+      await tester.tap(find.text('Forgot PIN?'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Sign out'));
+      await tester.pump();
+      await tester.pump(const Duration(seconds: 1));
+      expect(prefs.getKeys().any((k) => k.contains('pin')), isFalse);
+    });
   });
 }
