@@ -198,8 +198,8 @@ class _InviteScreenState extends ConsumerState<InviteScreen> {
                 ],
                 const SizedBox(height: AppSpacing.xl),
                 Text(
-                  'Each person can enter one code, and you cannot use your '
-                  'own. You can earn up to ${data.max} free months. A '
+                  'A friend can enter one code, within 14 days of signing up, and '
+                  'never their own. You can earn up to ${data.max} free months. A '
                   'free month ends on its own; nothing is charged.',
                   style: theme.textTheme.bodySmall?.copyWith(
                     color: scheme.onSurfaceVariant,

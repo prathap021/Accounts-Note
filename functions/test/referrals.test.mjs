@@ -18,9 +18,13 @@ let db;
 const DAY = 24 * 60 * 60 * 1000;
 const NOW = new Date("2026-12-16T10:00:00Z");
 
+// There is no Authentication emulator here: say when each account signed up.
+let signedUp = {};
+
 before(() => {
   if (getApps().length === 0) initializeApp({projectId: "demo-accounts-note"});
   db = getFirestore();
+  ref.setAccountLookup(async (uid) => signedUp[uid] ?? new Date());
 });
 
 after(async () => {
@@ -38,6 +42,7 @@ const user = async (uid) => (await db.doc(`users/${uid}`).get()).data();
 const ACCOUNTS = ["asha", "ben", "cy"].map((n) => `ref-${n}`);
 
 beforeEach(async () => {
+  signedUp = {};
   for (const uid of ACCOUNTS) {
     const codes = await db.collection("referralCodes").where("uid", "==", uid).get();
     await Promise.all(codes.docs.map((d) => d.ref.delete()));
@@ -173,5 +178,45 @@ describe("redeeming", () => {
     const code = await codeOf("ref-asha");
     await assert.rejects(() => call(ref.redeemReferral, {code}, ctx("ref-ben")), /limit/);
     assert.equal((await user("ref-ben")).referredBy, undefined);
+  });
+
+  test("only new accounts can claim a code", async () => {
+    const code = await codeOf("ref-asha");
+    signedUp["ref-ben"] = new Date(Date.now() - 30 * DAY);
+    await assert.rejects(
+      () => call(ref.redeemReferral, {code}, ctx("ref-ben")),
+      /new accounts/);
+    assert.equal((await user("ref-ben")).referredBy, undefined);
+
+    signedUp["ref-ben"] = new Date(Date.now() - 3 * DAY);
+    await call(ref.redeemReferral, {code}, ctx("ref-ben"));
+    assert.equal((await user("ref-ben")).referredBy, "ref-asha");
+  });
+
+  test("a code whose owner closed their account is dead", async () => {
+    const code = await codeOf("ref-asha");
+    await db.doc("users/ref-asha").delete();
+    await assert.rejects(
+      () => call(ref.redeemReferral, {code}, ctx("ref-ben")), /No one has/);
+  });
+
+  test("ten wrong guesses pause the account for the day", async () => {
+    for (let i = 0; i < ref.MAX_MISSES; i++) {
+      await assert.rejects(
+        () => call(ref.redeemReferral, {code: "ZZZZZZZZ"}, ctx("ref-ben")),
+        /No one has/);
+    }
+    const good = await codeOf("ref-asha");
+    await assert.rejects(
+      () => call(ref.redeemReferral, {code: good}, ctx("ref-ben")),
+      /Too many wrong codes/);
+    assert.equal((await user("ref-ben")).referredBy, undefined);
+  });
+
+  test("a malformed code also counts as a miss", async () => {
+    await assert.rejects(
+      () => call(ref.redeemReferral, {code: "nope"}, ctx("ref-ben")),
+      /does not look right/);
+    assert.equal((await user("ref-ben")).referralFailures, 1);
   });
 });

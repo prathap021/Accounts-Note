@@ -407,6 +407,8 @@ describe("referrals are server-owned", () => {
       {referredBy: "someone"},
       {referralRewards: 12},
       {referralCount: 99},
+      {referralFailures: 0},
+      {referralFailureAt: Timestamp.now()},
     ]) {
       await assertFails(updateDoc(doc(db(), `users/${UID}`), patch));
     }
