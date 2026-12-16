@@ -1,6 +1,5 @@
 import 'dart:typed_data';
 
-import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:cloud_functions/cloud_functions.dart' as cf;
 import 'package:fake_cloud_firestore/fake_cloud_firestore.dart';
 import 'package:flutter_image_compress_platform_interface/flutter_image_compress_platform_interface.dart';
@@ -103,7 +102,7 @@ void main() {
       final c = ProviderContainer();
       addTearDown(c.dispose);
       expect(c.read(receiptPickerProvider), isA<DeviceReceiptPicker>());
-      expect(ReceiptTooLarge().toString(), 'ReceiptTooLarge');
+      expect(const ReceiptTooLarge().toString(), 'ReceiptTooLarge');
     });
   });
 

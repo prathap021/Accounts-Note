@@ -2070,7 +2070,7 @@ packages:
     source: hosted
     version: "0.10.10"
   workmanager_android:
-    dependency: transitive
+    dependency: "direct dev"
     description:
       name: workmanager_android
       sha256: ffe8aa061885370c9363f7ae2d2196d31855217c58e7b15899d915d36c768c4a
@@ -2094,7 +2094,7 @@ packages:
     source: hosted
     version: "0.1.1+1"
   workmanager_platform_interface:
-    dependency: transitive
+    dependency: "direct dev"
     description:
       name: workmanager_platform_interface
       sha256: a1022dca1284d64ba8bbe046edc9089cc5158b3d0e2cf9f68c7cde2fbf89746c

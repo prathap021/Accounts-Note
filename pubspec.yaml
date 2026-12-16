@@ -99,6 +99,8 @@ dev_dependencies:
   build_runner: ^2.15.1
   mockito: ^5.7.0
   image_picker_platform_interface: ^2.11.1
+  workmanager_android: ^0.10.9
+  workmanager_platform_interface: ^0.10.5
   flutter_image_compress_platform_interface: ^1.1.0
   fake_cloud_firestore: ^4.2.0
   firebase_auth_mocks: ^0.15.2

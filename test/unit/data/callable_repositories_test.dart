@@ -4,7 +4,7 @@ import 'dart:io';
 import 'package:cloud_functions/cloud_functions.dart' as cf;
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:riverpod/riverpod.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:accounts_note/core/utils/result.dart';
 import 'package:accounts_note/data/repositories/backup_repository.dart';
 import 'package:accounts_note/data/repositories/referral_repository.dart';
@@ -128,7 +128,7 @@ void main() {
         expect(f.message, 'Own code');
         expect(f.code, code);
       }
-      final repoFor = (Object e) =>
+      ReferralRepository repoFor(Object e) =>
           ReferralRepository(functions: FakeFunctions(error: e));
       const generic =
           'Could not reach the server. Check your connection and try again.';
