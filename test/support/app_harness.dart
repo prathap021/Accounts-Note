@@ -244,12 +244,13 @@ class AppHarness {
     bool failLedger = false,
     SyncState? sync,
     fb.User? user,
+    String? uid = testUid,
   }) => [
     if (user != null)
       authStateProvider.overrideWith((ref) => Stream.value(user)),
     sharedPreferencesProvider.overrideWithValue(prefs),
     deviceCountryProvider.overrideWithValue('IN'),
-    currentUidProvider.overrideWithValue(testUid),
+    currentUidProvider.overrideWithValue(uid),
     localStoreReadyProvider.overrideWith(
       (ref) => failLedger ? throw StateError('no box') : true,
     ),
