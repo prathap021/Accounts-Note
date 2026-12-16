@@ -207,8 +207,8 @@ class _StatusCard extends StatelessWidget {
     if (!status.plan.isPaid) return 'No subscription';
     if (status.isReferral) {
       return plan.isPaid
-          ? 'Free month from a referral · ${status.plan.title} until $date'
-          : 'Your free referral month ended${date == null ? '' : ' on $date'}';
+          ? 'Free from referrals · ${status.plan.title} until $date'
+          : 'Your free referral period ended${date == null ? '' : ' on $date'}';
     }
     return switch (status.state) {
       SubscriptionState.active when status.autoRenewing && plan.isPaid =>

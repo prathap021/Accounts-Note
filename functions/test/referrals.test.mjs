@@ -65,7 +65,7 @@ describe("codes", () => {
     const first = await call(ref.getReferralCode, {}, ctx("ref-asha"));
     const second = await call(ref.getReferralCode, {}, ctx("ref-asha"));
     assert.equal(first.code, second.code);
-    assert.equal(first.days, 30);
+    assert.equal(first.days, 365);
     assert.equal((await db.doc(`referralCodes/${first.code}`).get()).data().uid, "ref-asha");
     assert.equal((await user("ref-asha")).referralCode, first.code);
   });
@@ -77,7 +77,7 @@ describe("codes", () => {
 
 describe("the grant", () => {
   test("a free account gets 30 days of non-renewing Premium", () => {
-    const g = ref.referralGrant({}, NOW);
+    const g = ref.referralGrant({}, NOW, 30);
     assert.equal(g.subscriptionPlan, "premium");
     assert.equal(g.subscriptionStatus, "canceled");
     assert.equal(g.subscriptionPlatform, "referral");
@@ -90,7 +90,7 @@ describe("the grant", () => {
       subscriptionStatus: "canceled",
       subscriptionPlatform: "referral",
       subscriptionExpiresAt: Timestamp.fromDate(new Date(NOW.getTime() + 10 * DAY)),
-    }, NOW);
+    }, NOW, 30);
     assert.equal(g.subscriptionExpiresAt.toDate().getTime(), NOW.getTime() + 40 * DAY);
   });
 
@@ -107,7 +107,7 @@ describe("the grant", () => {
       subscriptionStatus: "active",
       subscriptionPlatform: "android",
       subscriptionExpiresAt: Timestamp.fromDate(new Date(NOW.getTime() - DAY)),
-    }, NOW);
+    }, NOW, 30);
     assert.equal(g.subscriptionExpiresAt.toDate().getTime(), NOW.getTime() + 30 * DAY);
   });
 });
@@ -115,24 +115,136 @@ describe("the grant", () => {
 describe("redeeming", () => {
   const codeOf = async (uid) => (await call(ref.getReferralCode, {}, ctx(uid))).code;
 
-  test("both sides get a month, once", async () => {
+  const bought = (days = 20) => ({
+    subscriptionPlan: "premium",
+    subscriptionStatus: "active",
+    subscriptionPlatform: "android",
+    subscriptionExpiresAt: Timestamp.fromDate(new Date(Date.now() + days * DAY)),
+  });
+
+  test("a friend joining earns nothing, for either side", async () => {
     const code = await codeOf("ref-asha");
     const result = await call(ref.redeemReferral, {code}, ctx("ref-ben"));
-    assert.equal(result.friendRewarded, true);
+    assert.equal(result.joined, true);
 
     const ben = await user("ref-ben");
     const asha = await user("ref-asha");
-    assert.equal(ben.subscriptionPlatform, "referral");
     assert.equal(ben.referredBy, "ref-asha");
-    assert.equal(asha.subscriptionPlatform, "referral");
-    assert.equal(asha.referralRewards, 1);
+    assert.equal(ben.subscriptionPlatform, undefined, "the friend gets no month");
     assert.equal(asha.referralCount, 1);
+    assert.equal(asha.referralPaid ?? 0, 0, "joining is not buying");
+    assert.equal(asha.subscriptionPlatform, undefined);
     assert.equal((await db.doc("referrals/ref-ben").get()).data().referrer, "ref-asha");
 
     const other = await codeOf("ref-cy");
     await assert.rejects(
       () => call(ref.redeemReferral, {code: other}, ctx("ref-ben")),
       /already used/);
+  });
+
+  test("a purchase by an invited friend counts once", async () => {
+    await call(ref.redeemReferral, {code: await codeOf("ref-asha")}, ctx("ref-ben"));
+    await db.doc("users/ref-ben").set(bought(), {merge: true});
+
+    await ref.creditReferrerForPurchase("ref-ben");
+    await ref.creditReferrerForPurchase("ref-ben");
+    await ref.creditReferrerForPurchase("ref-ben");
+
+    const asha = await user("ref-asha");
+    assert.equal(asha.referralPaid, 1);
+    assert.equal(asha.subscriptionPlatform, undefined, "one buyer is not enough");
+    assert.equal((await user("ref-ben")).referralConverted, true);
+  });
+
+  test("a buyer nobody invited credits no one", async () => {
+    await db.doc("users/ref-cy").set(bought(), {merge: true});
+    await ref.creditReferrerForPurchase("ref-cy");
+    assert.equal((await user("ref-asha")).referralPaid, undefined);
+  });
+
+  test("a friend who bought before entering the code counts at once", async () => {
+    await db.doc("users/ref-ben").set(bought(), {merge: true});
+    await call(ref.redeemReferral, {code: await codeOf("ref-asha")}, ctx("ref-ben"));
+    const asha = await user("ref-asha");
+    assert.equal(asha.referralCount, 1);
+    assert.equal(asha.referralPaid, 1);
+    assert.equal((await user("ref-ben")).referralConverted, true);
+    // The friend's own plan is untouched.
+    assert.equal((await user("ref-ben")).subscriptionPlatform, "android");
+  });
+
+  test("the seventh paying friend earns a year", async () => {
+    await call(ref.redeemReferral, {code: await codeOf("ref-asha")}, ctx("ref-ben"));
+    await db.doc("users/ref-asha").set({referralPaid: 6}, {merge: true});
+    await db.doc("users/ref-ben").set(bought(), {merge: true});
+    await ref.creditReferrerForPurchase("ref-ben");
+
+    const asha = await user("ref-asha");
+    assert.equal(asha.referralPaid, 7);
+    assert.equal(asha.referralRewards, 1);
+    assert.equal(asha.subscriptionPlatform, "referral");
+    const days = (asha.subscriptionExpiresAt.toDate() - Date.now()) / DAY;
+    assert.ok(days > 364.9 && days <= 365, `about a year, got ${days}`);
+  });
+
+  test("the fourteenth stacks another year onto a running one", async () => {
+    await call(ref.redeemReferral, {code: await codeOf("ref-asha")}, ctx("ref-ben"));
+    await db.doc("users/ref-asha").set({
+      referralPaid: 13,
+      referralRewards: 1,
+      subscriptionPlan: "premium",
+      subscriptionStatus: "canceled",
+      subscriptionPlatform: "referral",
+      subscriptionExpiresAt: Timestamp.fromDate(new Date(Date.now() + 100 * DAY)),
+    }, {merge: true});
+    await db.doc("users/ref-ben").set(bought(), {merge: true});
+    await ref.creditReferrerForPurchase("ref-ben");
+
+    const asha = await user("ref-asha");
+    assert.equal(asha.referralRewards, 2);
+    const days = (asha.subscriptionExpiresAt.toDate() - Date.now()) / DAY;
+    assert.ok(days > 464.9, `stacked, got ${days}`);
+  });
+
+  test("a paying referrer keeps their plan; the year is kept for later", async () => {
+    await db.doc("users/ref-asha").set({
+      referralPaid: 6,
+      ...bought(5),
+      subscriptionLinkId: "link1",
+    }, {merge: true});
+    await call(ref.redeemReferral, {code: await codeOf("ref-asha")}, ctx("ref-ben"));
+    await db.doc("users/ref-ben").set(bought(), {merge: true});
+    await ref.creditReferrerForPurchase("ref-ben");
+
+    let asha = await user("ref-asha");
+    assert.equal(asha.subscriptionPlatform, "android");
+    assert.equal(asha.subscriptionLinkId, "link1");
+    assert.equal(asha.referralOwed, 1);
+    assert.equal(asha.referralRewards ?? 0, 0);
+
+    // The paid plan ends; opening Invite friends gives the year.
+    await db.doc("users/ref-asha").set({
+      subscriptionExpiresAt: Timestamp.fromDate(new Date(Date.now() - DAY)),
+    }, {merge: true});
+    const info = await call(ref.getReferralCode, {}, ctx("ref-asha"));
+    assert.equal(info.rewards, 1);
+    asha = await user("ref-asha");
+    assert.equal(asha.subscriptionPlatform, "referral");
+    assert.equal(asha.referralOwed, 0);
+    const days = (asha.subscriptionExpiresAt.toDate() - Date.now()) / DAY;
+    assert.ok(days > 364.9, `a year, got ${days}`);
+  });
+
+  test("after three free years, more buyers still count but earn nothing", async () => {
+    await call(ref.redeemReferral, {code: await codeOf("ref-asha")}, ctx("ref-ben"));
+    await db.doc("users/ref-asha").set(
+      {referralPaid: 20, referralRewards: ref.MAX_REWARDS}, {merge: true});
+    await db.doc("users/ref-ben").set(bought(), {merge: true});
+    await ref.creditReferrerForPurchase("ref-ben");
+    const asha = await user("ref-asha");
+    assert.equal(asha.referralPaid, 21);
+    assert.equal(asha.referralRewards, ref.MAX_REWARDS);
+    assert.equal(asha.subscriptionPlatform, undefined);
   });
 
   test("not your own code, and not an unverified email", async () => {
@@ -152,32 +264,6 @@ describe("redeeming", () => {
     await assert.rejects(
       () => call(ref.redeemReferral, {code: back}, ctx("ref-asha")),
       /someone you referred/);
-  });
-
-  test("a paying referrer is not touched, but the friend still gets the month", async () => {
-    await db.doc("users/ref-asha").set({
-      subscriptionPlan: "premium",
-      subscriptionStatus: "active",
-      subscriptionPlatform: "android",
-      subscriptionLinkId: "link1",
-      subscriptionExpiresAt: Timestamp.fromDate(new Date(Date.now() + 5 * DAY)),
-    }, {merge: true});
-    const code = await codeOf("ref-asha");
-    const result = await call(ref.redeemReferral, {code}, ctx("ref-ben"));
-    assert.equal(result.friendRewarded, true);
-
-    const asha = await user("ref-asha");
-    assert.equal(asha.subscriptionPlatform, "android");
-    assert.equal(asha.subscriptionLinkId, "link1");
-    assert.equal(asha.referralRewards ?? 0, 0, "no month was given, so none counted");
-    assert.equal(asha.referralCount, 1);
-  });
-
-  test("a code stops rewarding after the cap", async () => {
-    await db.doc("users/ref-asha").set({referralRewards: ref.MAX_REWARDS}, {merge: true});
-    const code = await codeOf("ref-asha");
-    await assert.rejects(() => call(ref.redeemReferral, {code}, ctx("ref-ben")), /limit/);
-    assert.equal((await user("ref-ben")).referredBy, undefined);
   });
 
   test("only new accounts can claim a code", async () => {

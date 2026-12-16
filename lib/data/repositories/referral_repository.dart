@@ -11,24 +11,39 @@ class ReferralInfo {
     required this.code,
     required this.rewards,
     required this.referrals,
+    required this.paid,
+    required this.perReward,
     required this.max,
     required this.days,
+    required this.owed,
     required this.redeemed,
   });
 
   final String code;
 
-  /// Free months earned from friends who joined with this code.
+  /// Free years earned so far.
   final int rewards;
 
-  /// Friends who joined with it, rewarded or not.
+  /// Friends who joined with it.
   final int referrals;
 
-  /// The most months one member can earn.
+  /// Of those, friends who have bought a plan: what earns the reward.
+  final int paid;
+
+  /// Friends who must buy a plan to earn one reward.
+  final int perReward;
+
+  /// The most free years one member can earn.
   final int max;
 
   /// Length of each reward, in days.
   final int days;
+
+  /// Years earned while on a paid plan, given when that plan ends.
+  final int owed;
+
+  /// Paying friends since the last reward: progress to the next.
+  int get towardNext => perReward <= 0 ? 0 : paid % perReward;
 
   /// This account has already used someone's code.
   final bool redeemed;
@@ -37,24 +52,13 @@ class ReferralInfo {
     code: map['code'] as String,
     rewards: (map['rewards'] as num?)?.toInt() ?? 0,
     referrals: (map['referrals'] as num?)?.toInt() ?? 0,
-    max: (map['max'] as num?)?.toInt() ?? 12,
-    days: (map['days'] as num?)?.toInt() ?? 30,
+    paid: (map['paid'] as num?)?.toInt() ?? 0,
+    perReward: (map['perReward'] as num?)?.toInt() ?? 7,
+    max: (map['max'] as num?)?.toInt() ?? 3,
+    days: (map['days'] as num?)?.toInt() ?? 365,
+    owed: (map['owed'] as num?)?.toInt() ?? 0,
     redeemed: map['redeemed'] as bool? ?? false,
   );
-}
-
-/// What entering a friend's code gave.
-@immutable
-class ReferralReward {
-  const ReferralReward({
-    required this.days,
-    required this.friendRewarded,
-    this.expiresAt,
-  });
-
-  final int days;
-  final bool friendRewarded;
-  final DateTime? expiresAt;
 }
 
 /// Referral codes, through the `getReferralCode` and `redeemReferral` Cloud
@@ -77,17 +81,12 @@ class ReferralRepository {
     }
   }
 
-  Future<Result<ReferralReward>> redeem(String code) async {
+  /// Joins with a friend's code. The friend earns nothing; the code's owner
+  /// is rewarded once seven friends they invited have bought a plan.
+  Future<Result<void>> redeem(String code) async {
     try {
-      final data = await _call('redeemReferral', {'code': code});
-      final until = data['expiresAt'] as String?;
-      return Result.success(
-        ReferralReward(
-          days: (data['days'] as num?)?.toInt() ?? 30,
-          friendRewarded: data['friendRewarded'] as bool? ?? false,
-          expiresAt: until == null ? null : DateTime.tryParse(until),
-        ),
-      );
+      await _call('redeemReferral', {'code': code});
+      return Result.success(null);
     } on cf.FirebaseFunctionsException catch (e) {
       return Result.failure(_failure('redeemReferral', e));
     } catch (e) {

@@ -11,26 +11,40 @@ import 'package:accounts_note/providers/feedback_provider.dart';
 import 'package:accounts_note/providers/referral_provider.dart';
 
 class _FakeReferrals implements ReferralRepository {
-  _FakeReferrals({this.redeemed = false, this.redeemResult});
+  _FakeReferrals({
+    this.redeemed = false,
+    this.referrals = 3,
+    this.paid = 0,
+    this.rewards = 0,
+    this.owed = 0,
+    this.redeemResult,
+  });
 
   final bool redeemed;
-  Result<ReferralReward>? redeemResult;
+  final int referrals;
+  final int paid;
+  final int rewards;
+  final int owed;
+  Result<void>? redeemResult;
   final redeemedCodes = <String>[];
 
   @override
   Future<Result<ReferralInfo>> myCode() async => Result.success(
     ReferralInfo(
       code: 'ABCD2345',
-      rewards: 2,
-      referrals: 3,
-      max: 12,
-      days: 30,
+      rewards: rewards,
+      referrals: referrals,
+      paid: paid,
+      perReward: 7,
+      max: 3,
+      days: 365,
+      owed: owed,
       redeemed: redeemed,
     ),
   );
 
   @override
-  Future<Result<ReferralReward>> redeem(String code) async {
+  Future<Result<void>> redeem(String code) async {
     redeemedCodes.add(code);
     return redeemResult!;
   }
@@ -62,15 +76,34 @@ void main() {
       return fake;
     }
 
-    testWidgets('shows the code, the progress and the share button', (
+    testWidgets('shows the code, progress toward 7 buyers, and share', (
       tester,
     ) async {
-      await pump(tester, _FakeReferrals());
+      await pump(tester, _FakeReferrals(referrals: 12, paid: 10, rewards: 1));
 
       expect(find.text('ABCD 2345'), findsOneWidget);
-      expect(find.text('2 of 12 free months earned · 3 friends joined'),
-          findsOneWidget);
+      expect(
+        find.text('3 of 7 friends subscribed toward your next free year'),
+        findsOneWidget,
+        reason: '10 buyers is one full set of 7, and 3 toward the next',
+      );
+      expect(
+        find.text('12 friends have joined · 1 of 3 free years earned'),
+        findsOneWidget,
+      );
       expect(find.byKey(const Key('invite-share')), findsOneWidget);
+    });
+
+    testWidgets('a year earned on a paid plan is shown as waiting', (
+      tester,
+    ) async {
+      await pump(tester, _FakeReferrals(referrals: 8, paid: 7, owed: 1));
+      expect(
+        find.text(
+          '8 friends have joined · 0 of 3 free years earned · 1 waiting for your plan to end',
+        ),
+        findsOneWidget,
+      );
     });
 
     testWidgets('the shared message carries the code and the store link', (
@@ -79,21 +112,14 @@ void main() {
       final message = inviteMessage('ABCD2345', ios: false);
       expect(message, contains('ABCD2345'));
       expect(message, contains('play.google.com'));
-      expect(message, contains('a month of Premium'));
     });
 
-    testWidgets('entering a friend\'s code grants the month', (tester) async {
+    testWidgets("entering a friend's code joins, and promises no month", (
+      tester,
+    ) async {
       final fake = await pump(
         tester,
-        _FakeReferrals(
-          redeemResult: Result.success(
-            ReferralReward(
-              days: 30,
-              friendRewarded: true,
-              expiresAt: DateTime.utc(2027, 1, 15),
-            ),
-          ),
-        ),
+        _FakeReferrals(redeemResult: Result.success(null)),
       );
 
       await tester.enterText(find.byKey(const Key('referral-code')), 'wxyz 6789');
@@ -101,7 +127,8 @@ void main() {
       await tester.pumpAndSettle();
 
       expect(fake.redeemedCodes, ['wxyz 6789']);
-      expect(find.textContaining('Premium is yours until'), findsOneWidget);
+      expect(find.text('Code accepted. Thank you for joining!'), findsOneWidget);
+      expect(find.textContaining('Premium is yours'), findsNothing);
     });
 
     testWidgets('a refused code says why, in the field', (tester) async {
@@ -128,7 +155,7 @@ void main() {
       await tester.tap(find.byKey(const Key('referral-redeem')));
       await tester.pumpAndSettle();
 
-      expect(find.text("Enter your friend's code"), findsOneWidget);
+      expect(find.text('Enter the code first'), findsOneWidget);
       expect(fake.redeemedCodes, isEmpty);
     });
 
@@ -137,7 +164,7 @@ void main() {
     ) async {
       await pump(tester, _FakeReferrals(redeemed: true));
       expect(find.byKey(const Key('referral-code')), findsNothing);
-      expect(find.textContaining('already used a referral code'), findsOneWidget);
+      expect(find.textContaining('already joined with a code'), findsOneWidget);
     });
   });
 

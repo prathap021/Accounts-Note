@@ -113,6 +113,9 @@ service cloud.firestore {
         'referredAt',
         'referralCount',
         'referralRewards',
+        'referralOwed',
+        'referralPaid',
+        'referralConverted',
         'referralFailures',
         'referralFailureAt'
       ];

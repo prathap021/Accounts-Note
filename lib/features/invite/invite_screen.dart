@@ -3,7 +3,6 @@ import 'dart:io' show Platform;
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:intl/intl.dart';
 import 'package:share_plus/share_plus.dart';
 
 import '../../core/constants/app_constants.dart';
@@ -17,12 +16,12 @@ import '../../providers/referral_provider.dart';
 /// What "Invite friends" sends: the member's code and the store link.
 String inviteMessage(String code, {required bool ios}) =>
     'I track my income and expenses with Accounts Note: offline entries, '
-    'monthly budgets and reports. Use my code $code under Settings > Invite '
-    'friends and we both get a month of Premium free. '
+    'monthly budgets and reports. Join with my code $code (Settings > '
+    'Invite friends). '
     '${AppLinks.storePage(ios: ios)}';
 
-/// Share the app, with the member's own code. A friend who enters it gets a
-/// month of Premium, and so does the member.
+/// Share the app, with the member's own code. When seven friends who joined
+/// with it have bought a plan, the member earns a year of Premium.
 class InviteScreen extends ConsumerStatefulWidget {
   const InviteScreen({super.key});
 
@@ -64,7 +63,7 @@ class _InviteScreenState extends ConsumerState<InviteScreen> {
     if (_redeeming) return;
     final code = _codeController.text.trim();
     if (code.isEmpty) {
-      setState(() => _error = "Enter your friend's code");
+      setState(() => _error = 'Enter the code first');
       return;
     }
     setState(() {
@@ -75,15 +74,12 @@ class _InviteScreenState extends ConsumerState<InviteScreen> {
     if (!mounted) return;
     setState(() => _redeeming = false);
     result.when(
-      success: (reward) {
+      success: (_) {
         _codeController.clear();
         ref.invalidate(referralInfoProvider);
-        final until = reward.expiresAt;
         SnackbarHelper.showSuccess(
           context,
-          reward.friendRewarded && until != null
-              ? 'Premium is yours until ${DateFormat.yMMMd().format(until.toLocal())}'
-              : 'Code accepted. Your friend gets a free month.',
+          'Code accepted. Thank you for joining!',
         );
       },
       failure: (f) => setState(() => _error = f.userMessage),
@@ -107,15 +103,15 @@ class _InviteScreenState extends ConsumerState<InviteScreen> {
         ),
         children: [
           Text(
-            'Give a month, get a month',
+            'Invite friends, earn a free year',
             style: theme.textTheme.headlineSmall?.copyWith(
               fontWeight: FontWeight.w800,
             ),
           ),
           const SizedBox(height: AppSpacing.sm),
           Text(
-            'Share your code. When a friend joins and enters it, you both get '
-            '30 days of Premium, free.',
+            'Share your code. When 7 friends who join with it buy a plan, '
+            'monthly or yearly, you get 1 year of Premium, free.',
             style: theme.textTheme.bodyMedium?.copyWith(
               color: scheme.onSurfaceVariant,
               height: 1.4,
@@ -142,20 +138,12 @@ class _InviteScreenState extends ConsumerState<InviteScreen> {
                   label: const Text('Share with a friend'),
                 ),
                 const SizedBox(height: AppSpacing.md),
-                Text(
-                  '${data.rewards} of ${data.max} free months earned'
-                  '${data.referrals > 0 ? ' · ${data.referrals} '
-                      '${data.referrals == 1 ? 'friend' : 'friends'} joined' : ''}',
-                  textAlign: TextAlign.center,
-                  style: theme.textTheme.bodySmall?.copyWith(
-                    color: scheme.onSurfaceVariant,
-                  ),
-                ),
+                _Progress(info: data),
                 const SizedBox(height: AppSpacing.xxl),
-                const SectionLabel("A friend's code"),
+                const SectionLabel('Were you invited?'),
                 if (data.redeemed)
                   Text(
-                    'You have already used a referral code. Thank you!',
+                    'You have already joined with a code. Thank you!',
                     style: theme.textTheme.bodyMedium?.copyWith(
                       color: scheme.onSurfaceVariant,
                     ),
@@ -175,7 +163,7 @@ class _InviteScreenState extends ConsumerState<InviteScreen> {
                       ),
                     ],
                     decoration: InputDecoration(
-                      hintText: 'Enter the code',
+                      hintText: "Enter your friend's code",
                       errorText: _error,
                     ),
                     onChanged: (_) {
@@ -193,14 +181,17 @@ class _InviteScreenState extends ConsumerState<InviteScreen> {
                             height: 18,
                             child: CircularProgressIndicator(strokeWidth: 2),
                           )
-                        : const Text('Get my free month'),
+                        : const Text('Join with this code'),
                   ),
                 ],
                 const SizedBox(height: AppSpacing.xl),
                 Text(
-                  'A friend can enter one code, within 14 days of signing up, and '
-                  'never their own. You can earn up to ${data.max} free months. A '
-                  'free month ends on its own; nothing is charged.',
+                  'A code can be entered once, within 14 days of signing up, and '
+                  'never your own. Entering a code gives the friend nothing '
+                  'extra; it counts toward the member who shared it once the '
+                  'friend buys a plan. You can earn up to ${data.max} free '
+                  'years, and a free year ends on its own: nothing is '
+                  'charged.',
                   style: theme.textTheme.bodySmall?.copyWith(
                     color: scheme.onSurfaceVariant,
                     height: 1.4,
@@ -211,6 +202,55 @@ class _InviteScreenState extends ConsumerState<InviteScreen> {
           ),
         ],
       ),
+    );
+  }
+}
+
+/// How far the member is toward the next free month.
+class _Progress extends StatelessWidget {
+  const _Progress({required this.info});
+
+  final ReferralInfo info;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final scheme = theme.colorScheme;
+    final atCap = info.rewards >= info.max;
+    final done = info.towardNext;
+    return Column(
+      key: const Key('referral-progress'),
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        ClipRRect(
+          borderRadius: BorderRadius.circular(6),
+          child: LinearProgressIndicator(
+            minHeight: 8,
+            value: atCap ? 1 : done / info.perReward,
+          ),
+        ),
+        const SizedBox(height: AppSpacing.sm),
+        Text(
+          atCap
+              ? 'You have earned the most free months. Thank you!'
+              : '$done of ${info.perReward} friends subscribed toward your '
+                    'next free year',
+          textAlign: TextAlign.center,
+          style: theme.textTheme.bodyMedium?.copyWith(
+            fontWeight: FontWeight.w600,
+          ),
+        ),
+        const SizedBox(height: AppSpacing.xs),
+        Text(
+          '${info.referrals} ${info.referrals == 1 ? 'friend has' : 'friends have'} '
+          'joined · ${info.rewards} of ${info.max} free years earned'
+          '${info.owed > 0 ? ' · ${info.owed} waiting for your plan to end' : ''}',
+          textAlign: TextAlign.center,
+          style: theme.textTheme.bodySmall?.copyWith(
+            color: scheme.onSurfaceVariant,
+          ),
+        ),
+      ],
     );
   }
 }

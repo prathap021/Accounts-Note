@@ -34,6 +34,7 @@ import {
   Environment,
 } from "@apple/app-store-server-library";
 import {runAs} from "./runtime";
+import {creditReferrerForPurchase} from "./referrals";
 
 /** Pub/Sub topic that Google Play's real-time notifications publish to. */
 export const PLAY_NOTIFICATIONS_TOPIC = "play-billing-notifications";
@@ -433,6 +434,16 @@ export async function linkAndApply(uid: string, e: Entitlement): Promise<void> {
       t.set(userRef, profileFields(e), {merge: true});
     }
   });
+
+  // A friend's first purchase counts toward whoever invited them. Never
+  // allowed to fail the purchase itself.
+  if (isEntitled(e)) {
+    try {
+      await creditReferrerForPurchase(uid);
+    } catch (err) {
+      functions.logger.error("Referral credit failed", {uid, err});
+    }
+  }
 }
 
 /**

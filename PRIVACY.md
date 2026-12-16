@@ -32,8 +32,8 @@ and the choices you have.
   your email address only if you leave "Include my email" on. It is used to fix
   problems and reply to you. Your entries are never included.
 - **Referral codes**: a short code made for your account, who referred you if
-  you entered a friend's code, and how many friends joined with yours, to give
-  each of you the free month.
+  you entered a friend's code, how many friends joined with yours and how many
+  of them bought a plan, to give you the free year you earn.
 - **Settings**: currency, theme, reminders, the month start day and similar
   preferences, on your phone.
 

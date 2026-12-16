@@ -18,9 +18,9 @@ final referralInfoProvider = FutureProvider.autoDispose<ReferralInfo>((
   );
 });
 
-/// Enters a friend's code. The new plan reaches the app through the profile
-/// stream, like a purchase does, so nothing is written here.
+/// Joins with a friend's code. The friend earns nothing; the owner's free
+/// year, when it comes, reaches their app through the profile stream.
 final redeemReferralProvider =
-    Provider<Future<Result<ReferralReward>> Function(String code)>((ref) {
+    Provider<Future<Result<void>> Function(String code)>((ref) {
       return (code) => ref.read(referralRepositoryProvider).redeem(code);
     });
