@@ -647,7 +647,7 @@ packages:
     source: hosted
     version: "0.0.3+1"
   flutter_image_compress_platform_interface:
-    dependency: transitive
+    dependency: "direct dev"
     description:
       name: flutter_image_compress_platform_interface
       sha256: bbefb7967bda565004fdabdb3300dcbfb40c7ef8402675d23206e5bddc358178
@@ -1113,7 +1113,7 @@ packages:
     source: hosted
     version: "0.2.2+1"
   image_picker_platform_interface:
-    dependency: transitive
+    dependency: "direct dev"
     description:
       name: image_picker_platform_interface
       sha256: "567e056716333a1647c64bb6bd873cff7622233a5c3f694be28a583d4715690c"
