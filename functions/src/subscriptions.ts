@@ -554,6 +554,10 @@ export const refreshSubscription = functions
     }
     const uid = context.auth.uid;
     const user = await db().collection("users").doc(uid).get();
+    // A referral month has no store subscription behind it to re-check.
+    if (user.data()?.subscriptionPlatform === "referral") {
+      return {plan: user.data()?.subscriptionPlan, state: "referral"};
+    }
     const linkId = user.data()?.subscriptionLinkId as string | undefined;
     if (!linkId) {
       throw new functions.https.HttpsError(

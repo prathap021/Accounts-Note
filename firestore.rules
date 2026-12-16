@@ -105,7 +105,14 @@ service cloud.firestore {
         'subscriptionPlatform',
         'subscriptionProductId',
         'subscriptionLinkId',
-        'subscriptionUpdatedAt'
+        'subscriptionUpdatedAt',
+        // Referrals (functions/src/referrals.ts): the member's own code, who
+        // referred them, and how many months they have earned.
+        'referralCode',
+        'referredBy',
+        'referredAt',
+        'referralCount',
+        'referralRewards'
       ];
     }
 
@@ -301,6 +308,28 @@ service cloud.firestore {
       match /notifications/{notifId} {
         allow read, write: if isOwner(uid);
       }
+    }
+
+    // In-app feedback: feedback/{id}. Written once by the signed-in sender and
+    // read only by the owner in the Firebase console, never by any app.
+    match /feedback/{id} {
+      allow create: if request.auth != null
+        && request.resource.data.keys().hasOnly(
+          ['uid', 'type', 'message', 'email', 'appVersion', 'platform', 'createdAt'])
+        && request.resource.data.keys().hasAll(
+          ['uid', 'type', 'message', 'appVersion', 'platform', 'createdAt'])
+        && request.resource.data.uid == request.auth.uid
+        && request.resource.data.type in ['bug', 'idea', 'other']
+        && request.resource.data.message is string
+        && request.resource.data.message.size() >= 5
+        && request.resource.data.message.size() <= 2000
+        && request.resource.data.get('email', '') is string
+        && request.resource.data.get('email', '').size() <= 254
+        && request.resource.data.appVersion is string
+        && request.resource.data.appVersion.size() <= 40
+        && request.resource.data.platform in ['android', 'ios']
+        && request.resource.data.createdAt == request.time;
+      allow read, update, delete: if false;
     }
 
     match /{document=**} {

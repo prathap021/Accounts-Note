@@ -10,6 +10,7 @@
  *   account.
  * - CSV import (./csvImport.ts): entries read from a CSV file, within a
  *   monthly allowance.
+ * - Referrals (./referrals.ts): a friend's code, and the free month it earns.
  */
 import {initializeApp} from "firebase-admin/app";
 
@@ -18,6 +19,8 @@ initializeApp();
 export {createBackup, importBackup} from "./backup";
 
 export {importCsvRows} from "./csvImport";
+
+export {getReferralCode, redeemReferral} from "./referrals";
 
 export {
   appStoreNotifications,

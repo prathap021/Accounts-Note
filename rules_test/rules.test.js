@@ -17,6 +17,7 @@ import {
   Timestamp,
   deleteDoc,
   doc,
+  getDoc,
   increment,
   serverTimestamp,
   setDoc,
@@ -396,5 +397,78 @@ describe("receipts", () => {
     const other = env.authenticatedContext("mallory").firestore();
     await assertFails(setDoc(doc(other, `users/${UID}/receipts/t1`),
       photo(10)));
+  });
+});
+
+describe("referrals are server-owned", () => {
+  test("the app cannot write its own referral fields", async () => {
+    for (const patch of [
+      {referralCode: "ABCD2345"},
+      {referredBy: "someone"},
+      {referralRewards: 12},
+      {referralCount: 99},
+    ]) {
+      await assertFails(updateDoc(doc(db(), `users/${UID}`), patch));
+    }
+    await assertSucceeds(updateDoc(doc(db(), `users/${UID}`), {
+      displayName: "Asha",
+    }));
+  });
+
+  test("the code and referral records are closed to the app", async () => {
+    await seed("referralCodes/ABCD2345", {uid: UID});
+    await seed(`referrals/${UID}`, {referrer: "x"});
+    await assertFails(getDoc(doc(db(), "referralCodes/ABCD2345")));
+    await assertFails(setDoc(doc(db(), "referralCodes/ZZZZ2345"), {uid: UID}));
+    await assertFails(getDoc(doc(db(), `referrals/${UID}`)));
+    await assertFails(setDoc(doc(db(), `referrals/${UID}`), {referrer: "y"}));
+  });
+
+  test("a referral month lifts the free limit until it ends", async () => {
+    const referral = (days) => ({
+      ...plan("premium", {status: "canceled", days}),
+      subscriptionPlatform: "referral",
+    });
+    await seed(LIFETIME, {income: 30, lastTxId: "x"});
+
+    await seed(`users/${UID}`, referral(20));
+    await assertSucceeds(addCounted(db(), "in-31", "income"));
+
+    await seed(`users/${UID}`, referral(-1));
+    await assertFails(addCounted(db(), "in-32", "income"));
+  });
+});
+
+describe("in-app feedback", () => {
+  const entry = (over = {}) => ({
+    uid: UID,
+    type: "bug",
+    message: "The budget sheet cut off my text",
+    appVersion: "1.0.0+13",
+    platform: "android",
+    createdAt: serverTimestamp(),
+    ...over,
+  });
+
+  test("a signed-in user can send feedback, and not read it back", async () => {
+    await assertSucceeds(setDoc(doc(db(), "feedback/f1"), entry()));
+    await assertSucceeds(setDoc(doc(db(), "feedback/f2"),
+      entry({email: "asha@example.com", type: "idea"})));
+    await assertFails(getDoc(doc(db(), "feedback/f1")));
+    await assertFails(updateDoc(doc(db(), "feedback/f1"), {message: "edited"}));
+    await assertFails(deleteDoc(doc(db(), "feedback/f1")));
+  });
+
+  test("it must be the sender's own, well-formed and not oversized", async () => {
+    const anon = env.unauthenticatedContext().firestore();
+    await assertFails(setDoc(doc(anon, "feedback/f1"), entry()));
+    await assertFails(setDoc(doc(db(), "feedback/f1"), entry({uid: "mallory"})));
+    await assertFails(setDoc(doc(db(), "feedback/f1"), entry({type: "spam"})));
+    await assertFails(setDoc(doc(db(), "feedback/f1"), entry({message: "hi"})));
+    await assertFails(setDoc(doc(db(), "feedback/f1"),
+      entry({message: "x".repeat(2001)})));
+    await assertFails(setDoc(doc(db(), "feedback/f1"),
+      entry({createdAt: Timestamp.fromDate(new Date("2020-01-01"))})));
+    await assertFails(setDoc(doc(db(), "feedback/f1"), entry({admin: true})));
   });
 });
