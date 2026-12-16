@@ -1,3 +1,4 @@
+import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:fake_cloud_firestore/fake_cloud_firestore.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -119,6 +120,30 @@ void main() {
     expect(find.text('10 of 30'), findsOneWidget);
     expect(find.text('3 income · 7 expense'), findsOneWidget);
     expect(find.textContaining('Free: 30 entries in total'), findsOneWidget);
+  });
+
+  testWidgets('a free referral year can still be followed by buying a plan', (
+    tester,
+  ) async {
+    await firestore.doc(FirestorePaths.user(uid)).set({
+      'subscriptionPlan': 'premium',
+      'subscriptionStatus': 'canceled',
+      'subscriptionPlatform': 'referral',
+      'subscriptionProductId': 'referral',
+      'subscriptionExpiresAt': Timestamp.fromDate(
+        DateTime.now().add(const Duration(days: 200)),
+      ),
+    }, SetOptions(merge: true));
+    await pumpScreen(tester);
+
+    expect(find.textContaining('Free from referrals'), findsOneWidget);
+    expect(find.text('Current plan'), findsNothing);
+    expect(
+      inPlan(SubscriptionPlan.premium, find.text('Subscribe')),
+      findsOneWidget,
+      reason: 'a referral period is not a subscription to switch from',
+    );
+    expect(find.text('Manage or cancel'), findsNothing);
   });
 
   testWidgets('subscribing switches the screen to the new plan', (

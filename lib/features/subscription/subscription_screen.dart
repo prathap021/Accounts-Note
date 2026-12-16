@@ -108,7 +108,9 @@ class SubscriptionScreen extends ConsumerWidget {
               saving: ui.period == BillingPeriod.yearly
                   ? ui.yearlySavingFor(p, currency: currency)
                   : null,
-              current: plan,
+              // A free referral period is not a subscription: the plans stay
+              // buyable, so nothing lapses when it ends.
+              current: status.isReferral ? SubscriptionPlan.free : plan,
               currentPeriod: SubscriptionPlan.periodOf(status.productId),
               busy: ui.purchasing == p,
               enabled: !ui.busy && !ui.loading,

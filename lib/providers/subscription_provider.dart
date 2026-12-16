@@ -383,7 +383,10 @@ class SubscriptionController extends Notifier<SubscriptionUiState> {
       return;
     }
 
-    final current = ref.read(currentPlanProvider);
+    // A free referral period has no store subscription to replace.
+    final current = ref.read(subscriptionStatusProvider).isReferral
+        ? SubscriptionPlan.free
+        : ref.read(currentPlanProvider);
     final currentPeriod = SubscriptionPlan.periodOf(
       ref.read(subscriptionStatusProvider).productId,
     );
