@@ -50,13 +50,12 @@ class AuthRepository {
       final googleAuth = googleUser.authentication;
       final idToken = googleAuth.idToken;
       if (idToken == null) {
+        // The cause (a missing SHA fingerprint or web client) is for the
+        // developer: it goes to the log, not to the user.
+        appLog('Google Sign-In returned no ID token: check SHA-1/SHA-256 and '
+            'the web OAuth client in google-services.json');
         return Result.failure(
-          const AppFailure(
-            'Google Sign-In did not return an ID token. Add your SHA-1/SHA-256 '
-            'in Firebase, enable Google sign-in, then re-download '
-            'google-services.json (oauth_client must include a web client).',
-            code: 'missing-id-token',
-          ),
+          const AppFailure(_googleUnavailable, code: 'missing-id-token'),
         );
       }
       // Access token is optional for Firebase Auth; ID token is required.
@@ -70,7 +69,13 @@ class AuthRepository {
       await _ensureUserDocument(userCred.user!);
       return Result.success(userCred.user!);
     } on GoogleSignInException catch (e) {
-      return Result.failure(AppFailure(_mapGoogleSignInError(e), code: e.code.name));
+      appLog('Google sign-in: ${e.code.name} ${e.description ?? ''}');
+      return Result.failure(AppFailure(
+        _mapGoogleSignInError(e),
+        code: e.code == GoogleSignInExceptionCode.canceled
+            ? cancelledCode
+            : e.code.name,
+      ));
     } on fb.FirebaseAuthException catch (e) {
       return Result.failure(AppFailure(_mapAuthError(e), code: e.code));
     } catch (e) {
@@ -111,6 +116,16 @@ class AuthRepository {
         fallbackDisplayName: displayName.isNotEmpty ? displayName : null,
       );
       return Result.success(userCred.user!);
+    } on SignInWithAppleAuthorizationException catch (e) {
+      if (e.code == AuthorizationErrorCode.canceled) {
+        return Result.failure(
+          const AppFailure('Apple sign-in cancelled', code: cancelledCode),
+        );
+      }
+      appLog('Apple sign-in: ${e.code.name}');
+      return Result.failure(
+        const AppFailure('Apple sign-in did not complete. Please try again.'),
+      );
     } on fb.FirebaseAuthException catch (e) {
       return Result.failure(AppFailure(_mapAuthError(e), code: e.code));
     } catch (e) {
@@ -357,25 +372,28 @@ class AuthRepository {
         .join();
   }
 
+  /// What the user is told when Google sign-in cannot work on this device.
+  /// Setup problems (SHA fingerprints, OAuth clients) are logged, not shown.
+  static const _googleUnavailable =
+      'Google sign-in is not available right now. Please try again, or '
+      'continue with email.';
+
+  /// The code that marks the user backing out of a sign-in. It is not an
+  /// error: the login screen says "cancelled" and nothing more.
+  static const cancelledCode = 'canceled';
+
   String _mapGoogleSignInError(GoogleSignInException e) {
     switch (e.code) {
       case GoogleSignInExceptionCode.canceled:
-        return 'Google sign-in was canceled. If you did not cancel, add the '
-            'debug SHA-1 in Firebase Project settings and re-download '
-            'google-services.json.';
-      case GoogleSignInExceptionCode.clientConfigurationError:
-        return 'Google Sign-In is misconfigured. Add SHA fingerprints in '
-            'Firebase, enable the Google provider, and ensure '
-            'google-services.json has a web OAuth client (client_type: 3).';
-      case GoogleSignInExceptionCode.providerConfigurationError:
-        return 'Google Sign-In provider is not set up correctly in Firebase / '
-            'Google Cloud. Enable Google under Authentication → Sign-in method.';
+        return 'Google sign-in cancelled';
       case GoogleSignInExceptionCode.interrupted:
         return 'Google sign-in was interrupted. Please try again.';
       case GoogleSignInExceptionCode.uiUnavailable:
-        return 'Google sign-in UI is unavailable right now. Try again later.';
+        return 'Google sign-in is unavailable right now. Try again later.';
+      case GoogleSignInExceptionCode.clientConfigurationError:
+      case GoogleSignInExceptionCode.providerConfigurationError:
       default:
-        return e.description ?? 'Google sign-in failed. Please try again.';
+        return _googleUnavailable;
     }
   }
 

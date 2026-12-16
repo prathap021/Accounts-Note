@@ -8,6 +8,17 @@ class SnackbarHelper {
     _show(context, message, AppColors.income, Icons.check_circle_rounded);
   }
 
+  /// A neutral note, for something that is not a failure, such as the user
+  /// backing out of a sign-in.
+  static void showInfo(BuildContext context, String message) {
+    _show(
+      context,
+      message,
+      Theme.of(context).colorScheme.inverseSurface,
+      Icons.info_outline_rounded,
+    );
+  }
+
   static void showError(BuildContext context, String message) {
     // What the user was told, next to the underlying error in the log.
     appLog('Error shown to the user: $message');

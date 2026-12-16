@@ -8,6 +8,7 @@ import '../../core/utils/email_address.dart';
 import '../../core/theme/app_theme.dart';
 import '../../core/utils/result.dart';
 import '../../core/utils/snackbar_helper.dart';
+import '../../data/repositories/auth_repository.dart';
 import '../../providers/auth_provider.dart';
 import '../../widgets/app_logo.dart';
 import 'forgot_password_sheet.dart';
@@ -58,6 +59,11 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
     ref.listen(authActionsProvider, (prev, next) {
       if (next is AsyncError) {
         final err = next.error;
+        // Backing out of Google or Apple is the user's choice, not an error.
+        if (err is AppFailure && err.code == AuthRepository.cancelledCode) {
+          SnackbarHelper.showInfo(context, err.userMessage);
+          return;
+        }
         final message =
             err is AppFailure ? err.userMessage : 'Something went wrong. Please try again.';
         SnackbarHelper.showError(context, message);
