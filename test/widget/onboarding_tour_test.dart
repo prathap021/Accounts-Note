@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:go_router/go_router.dart';
 import 'package:accounts_note/features/onboarding/onboarding_screen.dart';
 import 'package:accounts_note/providers/settings_provider.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -61,4 +62,43 @@ void main() {
       reason: 'skipping is not agreeing: Acknowledge still has to be tapped',
     );
   });
+
+  testWidgets(
+    'Acknowledge asks for the currency, records consent, goes to login',
+    (tester) async {
+      tester.view.physicalSize = const Size(1080, 2400);
+      tester.view.devicePixelRatio = 3;
+      addTearDown(tester.view.reset);
+      final router = GoRouter(
+        routes: [
+          GoRoute(path: '/', builder: (_, _) => const OnboardingScreen()),
+          GoRoute(
+            path: '/login',
+            builder: (_, _) => const Scaffold(body: Text('login page')),
+          ),
+        ],
+      );
+      addTearDown(router.dispose);
+      await tester.pumpWidget(
+        ProviderScope(
+          overrides: [
+            sharedPreferencesProvider.overrideWithValue(prefs),
+            deviceCountryProvider.overrideWithValue('US'),
+          ],
+          child: MaterialApp.router(routerConfig: router),
+        ),
+      );
+      await tester.tap(find.byKey(const Key('onboarding-skip')));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Acknowledge'));
+      await tester.pumpAndSettle();
+      expect(find.text('Set your currency'), findsOneWidget);
+
+      await tester.tap(find.text('Not now'));
+      await tester.pumpAndSettle();
+
+      expect(find.text('login page'), findsOneWidget);
+      expect(prefs.getBool('app_has_seen_onboarding'), isTrue);
+    },
+  );
 }
