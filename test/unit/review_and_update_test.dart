@@ -216,16 +216,19 @@ void main() {
       expect(phase(), UpdatePhase.readyToInstall);
     });
 
-    test('a resume while the dialog is still open does not stack a second', () async {
-      final gate = Completer<AppUpdateResult>();
-      updates.flexibleGate = gate;
-      final first = controller().checkOnLaunch();
-      await Future<void>.delayed(Duration.zero);
-      await controller().checkOnLaunch();
-      expect(updates.flexibleCalls, 1);
-      gate.complete(AppUpdateResult.success);
-      await first;
-    });
+    test(
+      'a resume while the dialog is still open does not stack a second',
+      () async {
+        final gate = Completer<AppUpdateResult>();
+        updates.flexibleGate = gate;
+        final first = controller().checkOnLaunch();
+        await Future<void>.delayed(Duration.zero);
+        await controller().checkOnLaunch();
+        expect(updates.flexibleCalls, 1);
+        gate.complete(AppUpdateResult.success);
+        await first;
+      },
+    );
 
     test('checks once per session on launch', () async {
       updates.next = info(availability: UpdateAvailability.updateNotAvailable);
@@ -321,4 +324,101 @@ void main() {
       expect(review.opened, isTrue);
     });
   });
+
+  group('update gaps', () {
+    late _FakeUpdates updates;
+    late ProviderContainer container;
+
+    setUp(() async {
+      SharedPreferences.setMockInitialValues({});
+      final prefs = await SharedPreferences.getInstance();
+      updates = _FakeUpdates(info());
+      container = ProviderContainer(
+        overrides: [
+          sharedPreferencesProvider.overrideWithValue(prefs),
+          updateClientProvider.overrideWithValue(updates),
+          inAppUpdateSupportedProvider.overrideWithValue(true),
+        ],
+      );
+      addTearDown(container.dispose);
+      container.listen(appUpdateControllerProvider, (_, _) {});
+    });
+
+    AppUpdateController controller() =>
+        container.read(appUpdateControllerProvider.notifier);
+    UpdatePhase phase() => container.read(appUpdateControllerProvider).phase;
+
+    test('only an immediate update is allowed: used when the user asks', () {
+      final i = info(flexible: false);
+      expect(
+        UpdatePolicy.decide(
+          i,
+          lastDeclined: null,
+          now: DateTime(2026),
+          userAsked: true,
+        ),
+        UpdateDecision.immediate,
+      );
+      expect(
+        UpdatePolicy.decide(
+          i,
+          lastDeclined: null,
+          now: DateTime(2026),
+          userAsked: false,
+        ),
+        UpdateDecision.none,
+      );
+    });
+
+    test('Play support is off outside Android', () {
+      final c = ProviderContainer();
+      addTearDown(c.dispose);
+      expect(c.read(inAppUpdateSupportedProvider), isFalse);
+    });
+
+    test('Check for updates runs a manual check and counts it', () async {
+      await controller().checkNow();
+      expect(container.read(appUpdateControllerProvider).manualCheck, 1);
+    });
+
+    test('a failed install is logged, not thrown', () async {
+      final bad = _Failing(updates.next);
+      final c = ProviderContainer(
+        overrides: [
+          sharedPreferencesProvider.overrideWithValue(
+            await SharedPreferences.getInstance(),
+          ),
+          updateClientProvider.overrideWithValue(bad),
+          inAppUpdateSupportedProvider.overrideWithValue(true),
+        ],
+      );
+      addTearDown(c.dispose);
+      await c.read(appUpdateControllerProvider.notifier).install();
+    });
+
+    test('a cancelled download goes back to idle', () async {
+      await controller().checkOnLaunch();
+      updates.status.add(InstallStatus.failed);
+      await Future<void>.delayed(Duration.zero);
+      expect(phase(), UpdatePhase.idle);
+    });
+
+    test('declining the flexible dialog returns to idle', () async {
+      updates.flexibleResult = AppUpdateResult.userDeniedUpdate;
+      await controller().checkOnLaunch();
+      expect(phase(), UpdatePhase.idle);
+    });
+
+    test('a failed flexible start returns to idle', () async {
+      updates.flexibleResult = AppUpdateResult.inAppUpdateFailed;
+      await controller().checkOnLaunch();
+      expect(phase(), UpdatePhase.idle);
+    });
+  });
+}
+
+class _Failing extends _FakeUpdates {
+  _Failing(super.next);
+  @override
+  Future<void> completeFlexibleUpdate() async => throw Exception('nope');
 }
