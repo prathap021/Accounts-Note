@@ -26,6 +26,13 @@ void main() {
   group('ReportPeriod.resolve', () {
     final at = DateTime(2026, 11, 7, 15, 30);
 
+    test('a custom range with no dates yet falls back to the month', () {
+      expect(
+        const ReportPeriod(ReportRange.custom).resolve(at),
+        const ReportPeriod(ReportRange.month).resolve(at),
+      );
+    });
+
     test('presets run from the start of the period to now', () {
       expect(
         const ReportPeriod(ReportRange.month).resolve(at),
@@ -243,8 +250,11 @@ void main() {
       );
       expect(find.text('PDF document'), findsOneWidget);
       expect(find.text('Excel spreadsheet'), findsOneWidget);
-      expect(find.text('CSV file'), findsNothing,
-          reason: 'reports export as PDF or Excel only');
+      expect(
+        find.text('CSV file'),
+        findsNothing,
+        reason: 'reports export as PDF or Excel only',
+      );
     });
 
     testWidgets('export with nothing in the period says so', (tester) async {

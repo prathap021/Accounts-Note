@@ -8,6 +8,7 @@ import 'package:accounts_note/core/constants/app_constants.dart';
 import 'package:accounts_note/core/theme/app_theme.dart';
 import 'package:accounts_note/data/repositories/profile_repository.dart';
 import 'package:accounts_note/data/repositories/transaction_repository.dart';
+import 'package:accounts_note/data/subscriptions/subscription_store.dart';
 import 'package:accounts_note/features/subscription/limit_reached_sheet.dart';
 import 'package:accounts_note/features/subscription/subscription_screen.dart';
 import 'package:accounts_note/models/subscription_plan.dart';
@@ -330,5 +331,15 @@ void main() {
     await pumpScreen(tester);
     await tester.tap(find.byTooltip('Back'));
     await tester.pumpAndSettle();
+  });
+
+  testWidgets('a failed purchase is reported as an error message', (
+    tester,
+  ) async {
+    store.nextOutcome = StorePurchaseStatus.error;
+    await pumpScreen(tester);
+    await tester.tap(inPlan(SubscriptionPlan.premium, find.text('Subscribe')));
+    await tester.pumpAndSettle();
+    expect(find.text('The purchase did not go through.'), findsOneWidget);
   });
 }

@@ -58,10 +58,12 @@ class _FakeBackups extends BackupRepository {
   String? createdWith;
   String? imported;
   AppFailure? failImport;
+  AppFailure? failCreate;
 
   @override
   Future<Result<String>> create({required String currency}) async {
     createdWith = currency;
+    if (failCreate != null) return Result.failure(failCreate!);
     return Result.success(backupFile());
   }
 
@@ -291,5 +293,26 @@ void main() {
       await tester.pumpAndSettle();
       expect(find.text('Import this backup?'), findsNothing);
     });
+
+    testWidgets('a refused import can be cancelled at the preview', (
+      tester,
+    ) async {
+      files.toPick = backupFile();
+      await pump(tester);
+      await tester.tap(find.text('import'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Cancel'));
+      await tester.pumpAndSettle();
+      expect(backups.imported, isNull);
+    });
+  });
+
+  testWidgets('a failed backup shows the reason', (tester) async {
+    backups.failCreate = const AppFailure('Could not make the backup.');
+    await pump(tester);
+    await tester.tap(find.text('backup'));
+    await tester.pumpAndSettle();
+    expect(find.text('Could not make the backup.'), findsOneWidget);
+    expect(files.sharedContent, isNull);
   });
 }

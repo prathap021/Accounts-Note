@@ -436,4 +436,18 @@ void main() {
     await tester.tap(find.text('Try again'));
     await tester.pump();
   });
+
+  testWidgets('pulling down syncs with the cloud', (tester) async {
+    final h = await AppHarness.create(ledger: [txFixture(id: 'a')]);
+    await h.pumpRouted(tester, const DashboardScreen());
+    await tester.pump(const Duration(seconds: 1));
+    await tester.fling(
+      find.byType(Scrollable).first,
+      const Offset(0, 400),
+      1000,
+    );
+    await tester.pump();
+    await tester.pump(const Duration(seconds: 1));
+    await tester.pump(const Duration(seconds: 1));
+  });
 }

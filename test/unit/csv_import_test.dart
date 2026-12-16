@@ -106,4 +106,11 @@ void main() {
       ]);
     });
   });
+
+  test('a file where no row has a readable date or amount is refused', () {
+    expect(
+      () => CsvImportParser.parse('Date,Amount\nnot-a-date,abc\n,\n'),
+      throwsA(isA<CsvFormatException>()),
+    );
+  });
 }
