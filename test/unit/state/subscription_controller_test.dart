@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:fake_cloud_firestore/fake_cloud_firestore.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -404,4 +406,188 @@ void main() {
       );
     });
   });
+
+  group('store failures', () {
+    late _Flaky flaky;
+
+    Future<SubscriptionController> startWith(_Flaky f) async {
+      flaky = f;
+      final prefs = await SharedPreferences.getInstance();
+      container = ProviderContainer(
+        overrides: [
+          sharedPreferencesProvider.overrideWithValue(prefs),
+          currentUidProvider.overrideWithValue(uid),
+          profileRepositoryProvider.overrideWithValue(
+            ProfileRepository(firestore: firestore),
+          ),
+          transactionRepositoryProvider.overrideWithValue(
+            TransactionRepository(firestore: firestore),
+          ),
+          subscriptionStoreProvider.overrideWithValue(f),
+          subscriptionRepositoryProvider.overrideWithValue(backend),
+        ],
+      );
+      addTearDown(container.dispose);
+      container.listen(userProfileProvider, (_, _) {});
+      container.listen(subscriptionControllerProvider, (_, _) {});
+      await settle();
+      return container.read(subscriptionControllerProvider.notifier);
+    }
+
+    test('a store that throws on start reads as unavailable', () async {
+      await startWith(_Flaky()..failAvailability = true);
+      final ui = container.read(subscriptionControllerProvider);
+      expect(ui.storeAvailable, isFalse);
+      expect(ui.loading, isFalse);
+    });
+
+    test('a purchase the store cannot start is reported', () async {
+      final c = await startWith(_Flaky()..failBuy = true);
+      await c.buy(SubscriptionPlan.premium);
+      final ui = container.read(subscriptionControllerProvider);
+      expect(
+        ui.notice?.message,
+        'Could not start the purchase. Please try again.',
+      );
+      expect(ui.purchasing, isNull);
+    });
+
+    test(
+      'a store that declines to open the sheet leaves nothing busy',
+      () async {
+        final c = await startWith(_Flaky()..declineBuy = true);
+        await c.buy(SubscriptionPlan.premium);
+        expect(
+          container.read(subscriptionControllerProvider).purchasing,
+          isNull,
+        );
+      },
+    );
+
+    test('a missing product explains itself', () async {
+      final c = await startWith(_Flaky()..noProducts = true);
+      await c.buy(SubscriptionPlan.premium);
+      expect(
+        container.read(subscriptionControllerProvider).notice?.message,
+        contains('not available from the store yet'),
+      );
+    });
+
+    test('a failed purchase shows the store message', () async {
+      final c = await startWith(
+        _Flaky()..nextOutcome = StorePurchaseStatus.error,
+      );
+      await c.buy(SubscriptionPlan.premium);
+      await settle();
+      expect(
+        container.read(subscriptionControllerProvider).notice?.isError,
+        isTrue,
+      );
+    });
+
+    test('an owned-subscription lookup that fails is shrugged off', () async {
+      final c = await startWith(
+        _Flaky()
+          ..failOwned = true
+          ..failWithoutProduct = true,
+      );
+      await c.buy(SubscriptionPlan.premium);
+      await settle();
+      expect(
+        container.read(subscriptionControllerProvider).notice?.isError,
+        isTrue,
+      );
+    });
+
+    test('completing a purchase can fail without harm', () async {
+      final c = await startWith(_Flaky()..failComplete = true);
+      await c.buy(SubscriptionPlan.premium);
+      await settle();
+      expect(container.read(currentPlanProvider), SubscriptionPlan.premium);
+    });
+
+    test('a purchase stream error is only logged', () async {
+      await startWith(_Flaky());
+      flaky.pushError(Exception('stream'));
+      await settle();
+      expect(container.read(subscriptionControllerProvider).loading, isFalse);
+    });
+  });
+
+  group('usage providers while signed out', () {
+    test('report zero without a user', () async {
+      final prefs = await SharedPreferences.getInstance();
+      final c = ProviderContainer(
+        overrides: [
+          sharedPreferencesProvider.overrideWithValue(prefs),
+          currentUidProvider.overrideWithValue(null),
+        ],
+      );
+      addTearDown(c.dispose);
+      c.listen(serverUsageProvider('2026-01-01'), (_, _) {});
+      c.listen(serverLifetimeUsageProvider, (_, _) {});
+      await Future<void>.delayed(const Duration(milliseconds: 20));
+      expect(c.read(serverUsageProvider('2026-01-01')).asData?.value.income, 0);
+      expect(c.read(serverLifetimeUsageProvider).asData?.value.expense, 0);
+    });
+  });
+}
+
+class _Flaky extends FakeSubscriptionStore {
+  bool failAvailability = false;
+  bool failBuy = false;
+  bool declineBuy = false;
+  bool noProducts = false;
+  bool failOwned = false;
+  bool failComplete = false;
+  final _errors = StreamController<List<StorePurchase>>.broadcast();
+
+  void pushError(Object e) => _errors.addError(e);
+
+  @override
+  Stream<List<StorePurchase>> get purchaseUpdates {
+    final out = StreamController<List<StorePurchase>>.broadcast();
+    super.purchaseUpdates.listen(out.add, onError: out.addError);
+    _errors.stream.listen(out.add, onError: out.addError);
+    return out.stream;
+  }
+
+  @override
+  Future<bool> isAvailable() async {
+    if (failAvailability) throw Exception('no store');
+    return super.isAvailable();
+  }
+
+  @override
+  Future<Map<String, StoreProduct>> loadProducts(Set<String> ids) async =>
+      noProducts ? <String, StoreProduct>{} : super.loadProducts(ids);
+
+  @override
+  Future<bool> buy(
+    StoreProduct product, {
+    required String accountUid,
+    StorePurchase? replacing,
+    bool isUpgrade = true,
+  }) async {
+    if (failBuy) throw Exception('billing');
+    if (declineBuy) return false;
+    return super.buy(
+      product,
+      accountUid: accountUid,
+      replacing: replacing,
+      isUpgrade: isUpgrade,
+    );
+  }
+
+  @override
+  Future<StorePurchase?> ownedSubscription(Set<String> productIds) async {
+    if (failOwned) throw Exception('owned');
+    return super.ownedSubscription(productIds);
+  }
+
+  @override
+  Future<void> complete(StorePurchase purchase) async {
+    if (failComplete) throw Exception('complete');
+    return super.complete(purchase);
+  }
 }
