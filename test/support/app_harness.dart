@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import 'package:connectivity_plus/connectivity_plus.dart';
 import 'package:fake_cloud_firestore/fake_cloud_firestore.dart';
 import 'package:firebase_auth/firebase_auth.dart' as fb;
 import 'package:flutter/material.dart';
@@ -129,6 +130,29 @@ class MemoryLedger extends TransactionLocalStore {
   }
 }
 
+/// A connection that is on (or off) as the test says.
+class FakeConnectivity implements Connectivity {
+  FakeConnectivity({this.online = true});
+  bool online;
+  final changes = StreamController<List<ConnectivityResult>>.broadcast();
+
+  List<ConnectivityResult> get _now => [
+    online ? ConnectivityResult.wifi : ConnectivityResult.none,
+  ];
+
+  @override
+  Future<List<ConnectivityResult>> checkConnectivity() async => _now;
+
+  @override
+  Stream<List<ConnectivityResult>> get onConnectivityChanged => changes.stream;
+
+  /// Flips the connection and tells listeners.
+  void set(bool on) {
+    online = on;
+    changes.add(_now);
+  }
+}
+
 /// [extra] replaces any default override for the same provider, so a test
 /// can swap one repository without Riverpod objecting to a double override.
 List<Override> _merge(List<Override> base, List<Override> extra) {
@@ -172,32 +196,45 @@ class _Info extends Fake implements fb.UserInfo {
 
 /// Everything a screen test needs: fake cloud, in-memory ledger, preferences.
 class AppHarness {
-  AppHarness._(this.firestore, this.ledger, this.prefs, this.repo);
+  AppHarness._(
+    this.firestore,
+    this.ledger,
+    this.prefs,
+    this.repo,
+    this.connectivity,
+  );
 
   final FakeFirebaseFirestore firestore;
   final MemoryLedger ledger;
   final SharedPreferences prefs;
   final OfflineTransactionRepository repo;
+  final FakeConnectivity connectivity;
   final FakeNotifications notifications = FakeNotifications();
 
   static Future<AppHarness> create({
     Iterable<TransactionModel> ledger = const [],
     Map<String, Object> prefs = const {},
     FakeFirebaseFirestore? firestore,
+    bool online = true,
   }) async {
     SharedPreferences.setMockInitialValues(prefs);
     final sp = await SharedPreferences.getInstance();
     final fs = firestore ?? FakeFirebaseFirestore();
     final store = MemoryLedger(ledger);
+    final net = FakeConnectivity(online: online);
     final remote = TransactionRepository(firestore: fs);
     final repo = OfflineTransactionRepository(
       store: store,
       remote: remote,
-      syncManager: SyncManager(store: store, repository: remote),
+      syncManager: SyncManager(
+        store: store,
+        repository: remote,
+        connectivity: net,
+      ),
       autoSync: false,
       usageStore: DailyUsageStore(sp),
     );
-    return AppHarness._(fs, store, sp, repo);
+    return AppHarness._(fs, store, sp, repo, net);
   }
 
   Future<void> addDoc(String path, String id, Map<String, dynamic> data) =>
@@ -218,6 +255,8 @@ class AppHarness {
     ),
     transactionLocalStoreProvider.overrideWithValue(ledger),
     offlineTransactionRepositoryProvider.overrideWithValue(repo),
+    syncManagerProvider.overrideWithValue(repo.syncManager),
+    dailyUsageStoreProvider.overrideWithValue(repo.usageStore!),
     currentSyncStateProvider.overrideWithValue(
       sync ?? const SyncState(firstSyncDone: true),
     ),
