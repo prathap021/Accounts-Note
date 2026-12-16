@@ -160,7 +160,12 @@ export function referralGrant(
  * Callable. The caller's own code, made on first use.
  */
 export const getReferralCode = functions
-  .runWith({...runAs, timeoutSeconds: 30, memory: "256MB"})
+  .runWith({
+    ...runAs,
+    invoker: "public",
+    timeoutSeconds: 30,
+    memory: "256MB",
+  })
   .https.onCall(async (_data, context) => {
     if (!context.auth) {
       throw new functions.https.HttpsError(
@@ -209,7 +214,12 @@ export const getReferralCode = functions
  * own, and never back to someone who was referred by the caller.
  */
 export const redeemReferral = functions
-  .runWith({...runAs, timeoutSeconds: 30, memory: "256MB"})
+  .runWith({
+    ...runAs,
+    invoker: "public",
+    timeoutSeconds: 30,
+    memory: "256MB",
+  })
   .https.onCall(async (data, context) => {
     if (!context.auth) {
       throw new functions.https.HttpsError(
