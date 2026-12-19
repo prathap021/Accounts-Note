@@ -22,7 +22,8 @@ if (keystorePropertiesFile.exists()) {
 
 android {
     namespace = "com.accountsnote.app"
-    compileSdk = flutter.compileSdkVersion
+    // flutter_local_notifications 23 needs 37, above Flutter's default.
+    compileSdk = maxOf(37, flutter.compileSdkVersion)
     ndkVersion = flutter.ndkVersion
 
     compileOptions {
@@ -87,5 +88,5 @@ flutter {
 }
 
 dependencies {
-    coreLibraryDesugaring("com.android.tools:desugar_jdk_libs:2.1.4")
+    coreLibraryDesugaring("com.android.tools:desugar_jdk_libs:2.1.5")
 }

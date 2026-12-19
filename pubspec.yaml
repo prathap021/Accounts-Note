@@ -6,19 +6,22 @@ version: 1.0.0+14
 # See LICENSE in the repository root.
 
 environment:
-  sdk: '>=3.12.0 <4.0.0'
+  sdk: '>=3.14.0 <4.0.0'
 
 dependencies:
   flutter:
     sdk: flutter
-  cupertino_icons: ^1.0.8
+  cupertino_icons: ^2.0.0
+  # Material and Cupertino widgets: separate from the Flutter SDK since 3.47.
+  material_ui: ^1.14.0
+  cupertino_ui: ^1.1.8
 
   # ---- Firebase ----
-  firebase_core: ^4.14.0
-  firebase_auth: ^6.6.1
-  cloud_firestore: ^6.9.0
-  firebase_analytics: ^12.5.0
-  firebase_crashlytics: ^5.3.0
+  firebase_core: ^5.3.0
+  firebase_auth: ^7.2.0
+  cloud_firestore: ^7.3.0
+  firebase_analytics: ^13.2.0
+  firebase_crashlytics: ^6.2.0
 
   # ---- Auth providers ----
   google_sign_in: ^7.2.0
@@ -30,7 +33,7 @@ dependencies:
   riverpod_annotation: ^4.0.7
 
   # ---- Routing ----
-  go_router: ^17.5.0
+  go_router: ^18.2.1
 
   # ---- Local storage / cache ----
   shared_preferences: ^2.5.0
@@ -52,7 +55,7 @@ dependencies:
   table_calendar: ^3.2.1
 
   # ---- Notifications ----
-  flutter_local_notifications: ^22.3.1
+  flutter_local_notifications: ^23.2.0
 
   # ---- Export ----
   csv: ^8.0.0
@@ -69,7 +72,7 @@ dependencies:
   equatable: ^2.0.7
   connectivity_plus: ^7.3.1
   flutter_svg: ^2.0.10+1
-  cloud_functions: ^6.4.0
+  cloud_functions: ^7.2.0
   url_launcher: ^6.3.2
   number_to_indian_words: ^1.0.1
   image_picker: ^1.2.3
@@ -82,7 +85,7 @@ dependencies:
   excel: ^4.0.6
   in_app_purchase: ^3.3.1
   in_app_purchase_android: ^0.5.5
-  geolocator: ^14.0.1
+  geolocator: ^14.2.0
   geocoding: ^5.0.1
   file_picker: ^13.3.2
   flutter_timezone: ^5.1.1
@@ -105,7 +108,7 @@ dev_dependencies:
   geolocator_platform_interface: ^4.4.1
   geocoding_platform_interface: ^5.0.0
   fake_cloud_firestore: ^4.2.0
-  firebase_auth_mocks: ^0.15.2
+  firebase_auth_mocks: ^0.16.0
   mock_exceptions: ^0.8.2
   plugin_platform_interface: ^2.1.8
   google_sign_in_platform_interface: ^3.1.0

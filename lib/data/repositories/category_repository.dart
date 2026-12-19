@@ -86,7 +86,7 @@ class CategoryRepository {
         }
         return Result.success(CategoryModel.fromDoc(doc));
       }
-      return addCategory(
+      return await addCategory(
         uid,
         CategoryModel(
           id: '',

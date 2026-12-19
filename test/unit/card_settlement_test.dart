@@ -54,7 +54,7 @@ void main() {
 
       expect(owed['hdfc'], 800);
       expect(owed['axis'], 500);
-      expect(owed.containsKey(null), isFalse);
+      expect(owed.keys, unorderedEquals(['hdfc', 'axis']));
     });
 
     test('paying more than was charged leaves a credit balance', () {

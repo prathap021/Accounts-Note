@@ -1,6 +1,6 @@
 import 'dart:async';
 
-import 'package:flutter/material.dart' show TimeOfDay;
+import 'package:material_ui/material_ui.dart' show TimeOfDay;
 import 'package:accounts_note/core/services/notifications.dart';
 import 'package:accounts_note/providers/app_lock_provider.dart';
 

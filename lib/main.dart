@@ -5,7 +5,7 @@ import 'package:firebase_analytics/firebase_analytics.dart';
 import 'package:firebase_core/firebase_core.dart';
 import 'package:firebase_crashlytics/firebase_crashlytics.dart';
 import 'package:flutter/foundation.dart';
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_screenutil/flutter_screenutil.dart';
@@ -199,9 +199,15 @@ class AccountsNoteApp extends ConsumerWidget {
           // overflow, which reads worse than slightly smaller text.
           builder: (context, child) => MediaQuery.withClampedTextScaling(
             maxScaleFactor: 1.3,
-            child: EasyLoading.init()(
-              context,
-              AppLockGate(child: child ?? const SizedBox.shrink()),
+            // Packages still built on the SDK's old Material library (the
+            // calendar, charts, loading overlay) read their theme from it.
+            // Temporary: drop it once those packages move to material_ui.
+            // ignore: deprecated_member_use
+            child: MaterialUiCompatibilityBridge(
+              child: EasyLoading.init()(
+                context,
+                AppLockGate(child: child ?? const SizedBox.shrink()),
+              ),
             ),
           ),
         );

@@ -1,4 +1,4 @@
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 
 /// Small curated icon set users can assign to categories. Shared by the
 /// category editor and every picker that renders a category, so an icon

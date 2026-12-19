@@ -1,4 +1,4 @@
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:accounts_note/widgets/double_back_to_exit.dart';
 
@@ -214,16 +214,16 @@ void main() {
           child: child,
         );
 
-    testWidgets('above the Navigator, the claim is lost', (tester) async {
-      // The arrangement that failed on a real device: the inner Navigator has
-      // nothing to pop, says so last, and the platform is told Flutter will
-      // not handle back — so Android closes the app without calling Dart.
+    testWidgets('above the Navigator, the claim still reaches the app', (tester) async {
+      // The arrangement that failed on a real device before Flutter 3.47
+      // (flutter/flutter#186705): the inner Navigator has nothing to pop and
+      // used to say so last, so Android closed the app without calling Dart.
       final handled = await frameworkHandlesBack(
         tester,
         (tab) => handler(child: nestedNavigator(tab)),
       );
 
-      expect(handled, isFalse);
+      expect(handled, isTrue);
     });
 
     testWidgets('inside the Navigator, the claim reaches the app',

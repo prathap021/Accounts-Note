@@ -1,6 +1,6 @@
 import 'dart:convert';
 
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 
 /// Decodes a `data:image/...;base64,...` URI, which is how a photo the user
 /// picked themselves is stored in Firestore. Returns null for anything else

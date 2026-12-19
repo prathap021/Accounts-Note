@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:hive_ce_flutter/hive_flutter.dart';
 
+import '../../core/utils/app_log.dart';
 import '../../models/transaction_model.dart';
 import 'local_ledger_key.dart';
 import 'sync_status.dart';
@@ -59,11 +60,30 @@ class TransactionLocalStore {
     if (_uid == uid && isOpen) return;
     await close();
     final cipher = HiveAesCipher(await _key.load());
-    final box = await Hive.openBox<Map>(boxNameFor(uid), encryptionCipher: cipher);
+    final box = await _openEncrypted(boxNameFor(uid), cipher);
     await _moveLegacyBox(uid, into: box);
     _box = box;
     _uid = uid;
     _invalidate();
+  }
+
+  /// Opens the encrypted box, starting an empty one when the file on disk was
+  /// written under a key this phone no longer has (restored onto a new phone,
+  /// secure storage reset). Nobody can read that file again, and the ledger is
+  /// downloaded from the cloud instead.
+  ///
+  /// Only that failure replaces the file. Anything else is rethrown, so a
+  /// passing problem never costs the user entries still waiting to sync.
+  static Future<Box<Map>> _openEncrypted(String name, HiveCipher cipher) async {
+    try {
+      return await Hive.openBox<Map>(name, encryptionCipher: cipher);
+    } on HiveError catch (e) {
+      // Hive has no error code for this; ledger_encryption_test pins it.
+      if (!e.message.contains('encryption cipher may be wrong')) rethrow;
+      appLog('Ledger key no longer matches; starting an empty ledger');
+      await Hive.deleteBoxFromDisk(name);
+      return Hive.openBox<Map>(name, encryptionCipher: cipher);
+    }
   }
 
   /// Moves an unencrypted box left by an earlier build into the encrypted
