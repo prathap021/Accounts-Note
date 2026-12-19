@@ -79,8 +79,9 @@ class _CurrencySetupDialogState extends ConsumerState<_CurrencySetupDialog> {
         children: [
           Text(
             'Accounts Note can use your approximate location once to pick '
-            "the currency you keep accounts in. It stays on your phone: "
-            "it isn't saved or sent anywhere.",
+            'the currency you keep accounts in. Your phone may look up the '
+            "country with Google or Apple. The app doesn't save your "
+            'location.',
             style: theme.textTheme.bodyMedium,
           ),
           const SizedBox(height: AppSpacing.md),

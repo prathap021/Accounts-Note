@@ -391,7 +391,7 @@ class SettingsScreen extends ConsumerWidget {
                 _SettingsTile(
                   icon: Icons.card_giftcard_rounded,
                   title: 'Invite friends',
-                  subtitle: 'Share the app: you both get a month of Premium',
+                  subtitle: 'Earn a free year when 7 friends buy a plan',
                   onTap: () => context.push('/invite'),
                 ),
               if (Platform.isAndroid || AppLinks.appStoreId != null)

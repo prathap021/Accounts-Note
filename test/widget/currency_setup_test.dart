@@ -62,7 +62,8 @@ void main() {
   ) async {
     await pump(tester, located: 'IN');
     expect(find.text('Set your currency'), findsOneWidget);
-    expect(find.textContaining("isn't saved or sent anywhere"), findsOneWidget);
+    expect(find.textContaining('with Google or Apple'), findsOneWidget);
+    expect(find.textContaining("doesn't save your location"), findsOneWidget);
     expect(find.textContaining('US Dollar (\$)'), findsOneWidget);
   });
 

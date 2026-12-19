@@ -9,8 +9,10 @@ import '../utils/app_log.dart';
 /// approximate location.
 ///
 /// Used once, when the app is first set up, to choose the currency. The
-/// position is turned into a country on the device and then dropped: it is
-/// never stored or sent anywhere.
+/// phone's geocoder turns the position into a country, and may send it to
+/// Google (Android) or Apple (iOS) to do so. The app then drops it: it is
+/// never saved or sent to our servers. PRIVACY.md and the Play Data safety
+/// form say the same; keep them in step.
 abstract class CountryLocator {
   /// Null when location is off, not allowed, or cannot be placed.
   Future<String?> countryFromLocation();

@@ -32,8 +32,8 @@ screenshots) live in [store/](store/).
 - **Auth**: Google Sign-In, Sign in with Apple, email/password, session
   persistence, log out
 - **Currencies**: every currency Google Play bills in, searchable. On first
-  launch the app offers to use the phone's approximate location (once, on
-  the device) to pick the currency; otherwise it uses the phone's region
+  launch the app offers to use the phone's approximate location (once,
+  and not saved) to pick the currency; otherwise it uses the phone's region
 - **Updates and reviews**: Google Play in-app updates (in the background,
   with a restart prompt; blocking only for high-priority releases) and the
   store's in-app rating prompt, plus "Rate Accounts Note" and "Check for

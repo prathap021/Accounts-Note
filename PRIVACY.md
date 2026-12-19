@@ -1,6 +1,6 @@
 # Accounts Note privacy policy
 
-_Last updated: 16 December 2026_
+_Last updated: 19 December 2026_
 
 Accounts Note ("the app") is a personal income and expense tracker,
 published by Prathap A. This policy explains what the app stores, where, why,
@@ -37,13 +37,17 @@ and the choices you have.
 - **Settings**: currency, theme, reminders, the month start day and similar
   preferences, on your phone.
 
+## Location
+
+When you first open the app it offers to use your **approximate location
+once** to choose your currency. To find which country you are in, your phone's
+address lookup service may send that location to Google (on Android) or Apple
+(on iPhone). The app keeps only the currency: it does not save your location,
+store it on its servers or link it to your account. You can decline, and the
+app uses your phone's region setting instead.
+
 ## Data that stays on your phone
 
-- **Location**: when you first open the app it offers to use your
-  **approximate location once** to choose your currency. It is turned into a
-  country on your phone and then discarded; it is never stored or sent
-  anywhere. You can decline, and the app uses your phone's region setting
-  instead.
 - **App lock**: if you set a PIN, only a salted, one-way hash of it is kept,
   on your phone. Fingerprint or face unlock is handled entirely by your
   phone; the app never receives your biometric data.
@@ -70,9 +74,9 @@ It is processed by these service providers, only to provide the app:
 
 - **Google** (Firebase Authentication, Cloud Firestore, Cloud Functions,
   Crashlytics, Analytics, Google Play) for sign-in, storage, sync, imports,
-  crash reports and purchases.
-- **Apple** (Sign in with Apple, App Store) for sign-in and purchases on
-  iPhone.
+  crash reports, purchases and the one-time country lookup on Android.
+- **Apple** (Sign in with Apple, App Store) for sign-in, purchases and the
+  one-time country lookup on iPhone.
 
 Data is encrypted in transit (HTTPS) and at rest on Google's servers.
 

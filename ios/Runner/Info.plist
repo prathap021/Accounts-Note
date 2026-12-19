@@ -48,7 +48,7 @@
 			</dict>
 		</dict>
 		<key>NSLocationWhenInUseUsageDescription</key>
-		<string>Your approximate location is used once to choose the currency you keep accounts in. It stays on your phone.</string>
+		<string>Your approximate location is used once to choose the currency you keep accounts in. The app does not save it.</string>
 		<key>NSFaceIDUsageDescription</key>
 		<string>Face ID unlocks Accounts Note when the app lock is on.</string>
 		<key>NSPhotoLibraryUsageDescription</key>

@@ -206,7 +206,7 @@ class _InviteScreenState extends ConsumerState<InviteScreen> {
   }
 }
 
-/// How far the member is toward the next free month.
+/// How far the member is toward the next free year.
 class _Progress extends StatelessWidget {
   const _Progress({required this.info});
 
@@ -232,7 +232,7 @@ class _Progress extends StatelessWidget {
         const SizedBox(height: AppSpacing.sm),
         Text(
           atCap
-              ? 'You have earned the most free months. Thank you!'
+              ? 'You have earned the most free years. Thank you!'
               : '$done of ${info.perReward} friends subscribed toward your '
                     'next free year',
           textAlign: TextAlign.center,
