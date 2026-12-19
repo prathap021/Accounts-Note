@@ -45,7 +45,7 @@ REPORTS YOU CAN KEEP
 PRIVATE AND SECURE
 • Protect the app with a PIN or your fingerprint
 • Financial data on your phone is encrypted
-• No ads and no trackers
+• No ads
 • Delete your data or your account from Settings at any time
 
 MADE FOR EVERYONE
