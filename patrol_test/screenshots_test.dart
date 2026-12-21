@@ -43,7 +43,7 @@ Future<void> _seed(FakeBackend backend, FakeAccount user) async {
       TransactionType.income,
       65000,
       'Salary',
-      'November salary',
+      'Monthly salary',
       day(1, 10),
     ),
     (
@@ -214,6 +214,7 @@ void main() {
     await $('Add expense').waitUntilVisible();
     await $.typeInto($.amountField, '450');
     await $.hideKeyboard();
+    await _scroll($, -1000);
     await _shot($, '06_add_expense');
     await $.goBack();
     await $.pumpAndTrySettle();
@@ -227,6 +228,11 @@ void main() {
     await $.openTab('Reports');
     await $('This month so far').waitUntilVisible();
     await _shot($, '09_reports');
+    await $(Icons.ios_share_rounded).tap();
+    await $('Export report').waitUntilVisible();
+    await _shot($, '19_export');
+    await $.platform.android.pressBack();
+    await $.pumpAndTrySettle();
     await _scroll($, 900);
     await _shot($, '10_reports_categories');
 
@@ -242,6 +248,8 @@ void main() {
     await accounts.tap();
     await $('Total in accounts').waitUntilVisible();
     await _shot($, '13_accounts');
+    await _scroll($, 600);
+    await _shot($, '20_credit_cards');
     await $.goBack();
 
     Future<void> visit(String tile, String name) async {

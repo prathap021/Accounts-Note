@@ -24,7 +24,7 @@ void main() {
 
       // First run: the currency, from the phone's location if allowed.
       await $('Set your currency').waitUntilVisible();
-      expect($(RegExp("isn't saved or sent anywhere")), findsOneWidget);
+      expect($(RegExp("The app doesn't save your location")), findsOneWidget);
       await $('Use my location').tap();
       if (await $.platform.mobile.isPermissionDialogVisible(
         timeout: const Duration(seconds: 5),

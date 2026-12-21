@@ -87,8 +87,8 @@ void main() {
       expect($('Enter a limit greater than zero'), findsOneWidget);
 
       await $.hideKeyboard();
-      await $.sheet.$(DropdownButtonFormField<String?>).tap();
-      await $(DropdownMenuItem<String?>).$('Food').last.tap();
+      await $.sheet.$('Food').tap();
+      expect($('Covers spending in Food only.'), findsOneWidget);
       await $.typeInto($.sheet.$(TextField), '1000');
       await $.tapInSheet('Save budget');
 

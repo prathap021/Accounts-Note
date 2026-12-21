@@ -80,10 +80,15 @@ adb logcat -v raw -s flutter:I | while IFS= read -r line; do
   case "$line" in *SHOT:*) n="${line##*SHOT:}"
     adb exec-out screencap -p > "shots/${n//[^A-Za-z0-9_-]/}.png";; esac
 done &
-patrol test -t patrol_test/screenshots_test.dart \
+patrol test -t patrol_test/screenshots_test.dart --no-label \
   --dart-define-from-file=patrol_test/screenshots.json
 kill %1
 ```
+
+`--no-label` keeps Patrol from writing the test's name in red across the
+top of every screen. For the Play Store images, turn on the emulator's demo
+status bar first (a fixed clock, full battery, no notifications), then run
+`scripts/store_assets.py shots --video`.
 
 ### One app session for the whole run
 

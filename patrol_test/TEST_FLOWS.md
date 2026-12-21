@@ -100,7 +100,7 @@ on another device. The app pulls them down through its normal sync.
 | [SUB-01](#sub-01--daily-limit-then-upgrade) | Daily limit, then upgrade | `subscriptions_test.dart` | |
 | [SUB-02](#sub-02--plans-status-and-todays-use) | Plans, status and today's use | `subscriptions_test.dart` | |
 | [SUB-03](#sub-03--upgrade-a-plan) | Upgrade a plan | `subscriptions_test.dart` | |
-| [SUB-04](#sub-04--restore-after-a-reinstall) | Restore after a reinstall | `subscriptions_test.dart` | |
+| [SUB-04](#sub-04--subscribing-again-after-a-reinstall) | Subscribing again after a reinstall | `subscriptions_test.dart` | |
 | [SUB-05](#sub-05--cancelled-plan-keeps-its-limits-until-it-ends) | Cancelled plan keeps its limits until it ends | `subscriptions_test.dart` | |
 | [SUB-06](#sub-06--yearly-plans) | Yearly plans | `subscriptions_test.dart` | |
 | [EVD-01](#evd-01--a-deleted-entry-comes-back-with-undo) | A deleted entry comes back with Undo | `everyday_test.dart` | |
@@ -140,7 +140,7 @@ running on Android.
 | 2 | Tap **Next** | "Record every entry" page |
 | 3 | Tap **Next** | "Plan and understand" page |
 | 4 | Tap **Next** | "Privacy first" page |
-| 5 | Tap **Acknowledge** | "Set your currency", explaining the location stays on the phone |
+| 5 | Tap **Acknowledge** | "Set your currency", saying the app doesn't save the location |
 | 6 | **Use my location**, then allow it in the system dialog _(native)_ | The currency is set from the country ("Currency set to …"), or, where the emulator cannot name its country, "Couldn't find your location" and the region's currency is kept |
 | 7 | Continue | Sign-in screen ("Continue with Email") |
 | 8 | Close the app and open it again | Sign-in screen straight away. The intro is not shown again |
@@ -205,7 +205,7 @@ running on Android.
 
 | # | Step | Expected |
 |---|---|---|
-| 1 | **Continue with Email** → **Sign in** with both fields empty | "Enter a valid email" and "Password must be at least 6 characters" |
+| 1 | **Continue with Email** → **Sign in** with both fields empty | "Enter your email address" and "Password must be at least 6 characters" |
 
 ### AUTH-06 · Wrong password, then right password
 
@@ -245,7 +245,7 @@ running on Android.
 
 | # | Step | Expected |
 |---|---|---|
-| 1 | **Continue with Email** → **Forgot password?** → type `not-an-email` → **Send reset link** | "Enter a valid email" in the sheet. _(cloud)_ No reset requested |
+| 1 | **Continue with Email** → **Forgot password?** → type `not-an-email` → **Send reset link** | "Enter a valid email, like name@gmail.com" in the sheet. _(cloud)_ No reset requested |
 
 ## 3. Transactions
 
@@ -474,7 +474,7 @@ All flows start signed in as Asha, with no cards.
 |---|---|---|
 | 1 | Add a card "Travel Card" (last 4 `1234`) | Card listed |
 | 2 | Dashboard → add income: 3000, **Salary** | Balance ₹ 3,000.00 |
-| 3 | Add an expense: 1200, **Shopping**, "New shoes", payment method **Travel Card** | Balance stays ₹ 3,000.00. Credit cards section: "₹1,200.00 charged this month" |
+| 3 | Add an expense: 1200, **Shopping**, "New shoes", payment method **Travel Card** | Balance stays ₹ 3,000.00. Credit cards section: "₹1,200.00 this month" |
 | 4 | — | _(cloud)_ Saved with the Credit Card payment method, linked to the card |
 
 ### CARD-03 · Rename and delete a card
@@ -495,7 +495,7 @@ All flows start signed in as Asha, with no cards.
 |---|---|---|
 | 1 | **Add** → **Expense** → 499 → **Payment method** → **Add your first credit card** | "New credit card" form |
 | 2 | Name "Amazon Pay" → **Add card** | Back on "Add expense", paying with Amazon Pay |
-| 3 | **Add transaction** | "Transaction added". Dashboard: "₹499.00 charged this month" |
+| 3 | **Add transaction** | "Transaction added". Dashboard: "₹499.00 this month" |
 
 ## 7. Settings and account
 
@@ -621,27 +621,27 @@ counter, seeded as if entries had already been uploaded. The Firestore
 rules that enforce the limits on the server are tested separately, in
 `rules_test/`.
 
-### SUB-01 · Daily limit, then upgrade
+### SUB-01 · Free entries used up, then upgrade
 
-`subscriptions_test.dart` › _a free user gets 20 a day in any mix, then is offered the plans_
-**Starts from:** Free plan, 11 income and 8 expenses already counted today.
+`subscriptions_test.dart` › _a free user gets 30 entries in any mix, then is offered the plans_
+**Starts from:** Free plan, 17 income and 12 expenses already added, ever.
 
 | # | Step | Expected |
 |---|---|---|
-| 1 | Add an expense: ₹450, Food | "Transaction added". That was the 20th, the last one free |
-| 2 | Tap **Add** → **Income** | "Daily limit reached", "You've added 20 of 20 entries today (income and expense together) on the Free plan. Upgrade for up to 60 a day…". The form does not open |
-| 3 | **Not now** → **Add** → **Expense** | "Daily limit reached" again: one allowance for both types |
+| 1 | Add an expense: ₹450, Food | "Transaction added". That was the 30th, the last one free |
+| 2 | Tap **Add** → **Income** | "Free entries used up", "You've added all 30 free entries (income and expense together). Upgrade to Premium to keep adding, up to 60 a day.". The form does not open |
+| 3 | **Not now** → **Add** → **Expense** | "Free entries used up" again: one allowance for both types |
 | 4 | **See plans** → **Subscribe** on Premium | "You're on Premium. Thank you!" |
 | 5 | Back, add an expense: ₹120, Transport | "Transaction added": Premium allows 60 a day |
 
-### SUB-02 · Plans, status and today's use
+### SUB-02 · Plans, status and what is used
 
-`subscriptions_test.dart` › _the plan screen shows the plan, the current status and today's use_
-**Starts from:** Free plan, 2 income and 5 expenses counted today.
+`subscriptions_test.dart` › _the plan screen shows the plan, the current status and what is used_
+**Starts from:** Free plan, 6 income and 12 expenses added ever, of which 2 income and 5 expenses today.
 
 | # | Step | Expected |
 |---|---|---|
-| 1 | Settings → the plan on the profile card | "Free", "No subscription", today "7 of 20", "2 income · 5 expense" |
+| 1 | Settings → the plan on the profile card | "Free", "No subscription", free entries used "18 of 30", "6 income · 12 expense" |
 | 2 | Scroll to the plan | One plan, Premium: $1.00 a month, "1,800 transactions a month", "Income or expense, in any mix". No Basic or Standard |
 | 3 | **Subscribe** on Premium | "You're on Premium. Thank you!". _(store)_ one purchase, acknowledged once verified |
 | 4 | Back to the top | "Renews on …", today "7 of 60" |
@@ -657,24 +657,24 @@ rules that enforce the limits on the server are tested separately, in
 | 1 | Settings → the plan on the profile card | Premium shows "Current plan" |
 | 2 | **Yearly** → **Switch to yearly** | "You're on Premium. Thank you!". _(store)_ the yearly purchase replaced the monthly subscription, as Google Play needs to switch plans in place |
 
-### SUB-04 · Restore after a reinstall
+### SUB-04 · Subscribing again after a reinstall
 
-`subscriptions_test.dart` › _restore brings back a subscription after a reinstall_
-**Starts from:** Free on the profile, but the store account holds a Premium subscription.
+`subscriptions_test.dart` › _after a reinstall, subscribing again gives back the plan the store holds_
+**Starts from:** Free on the profile, but the store account holds a Premium subscription. Google Play answers "already owned" to a new purchase.
 
 | # | Step | Expected |
 |---|---|---|
 | 1 | Settings → the plan on the profile card | "Free" |
-| 2 | **Restore purchases** | "Subscription restored.", then Premium with "Renews on …". _(cloud)_ the Premium purchase was verified |
+| 2 | **Subscribe** on Premium | "You're on Premium. Thank you!", then Premium with "Renews on …". _(cloud)_ the Premium subscription the store holds was verified |
 
 ### SUB-05 · Cancelled plan keeps its limits until it ends
 
 `subscriptions_test.dart` › _a cancelled subscription keeps its limits until the month is up_
-**Starts from:** Premium, cancelled but paid for 30 more days; 20 expenses counted today.
+**Starts from:** Premium, cancelled but paid for 30 more days; 30 expenses added ever, 20 of them today.
 
 | # | Step | Expected |
 |---|---|---|
-| 1 | Add an expense: ₹99, Food | "Transaction added": past the free 20, still within Premium's 60 |
+| 1 | Add an expense: ₹99, Food | "Transaction added": past the 30 free entries, still within Premium's 60 |
 | 2 | Settings → the plan on the profile card | "Cancelled · Premium until …", today "21 of 60" |
 
 ### SUB-06 · Yearly plan
@@ -878,13 +878,12 @@ The fingerprint reader is a fake that answers as the test sets it.
 
 ### INS-04 · The dashboard chart shows only your categories
 
-`insights_test.dart` › _the dashboard chart lists only your own categories_
+`insights_test.dart` › _the category report lists only your own categories_
 **Starts from:** this month's spending in seven categories: Rent 18,000, Shopping 2,499, Food 1,690, Bills 1,150, Health 800, Entertainment 649, Transport 320.
 
 | # | Step | Expected |
 |---|---|---|
-| 1 | Scroll to **Where your money went** | Rent ₹18,000 and the other largest categories, each with its own icon, colour and progress bar; no "Everything else" row |
-| 2 | Tap **Show all 7 categories** | Transport is listed as itself; still no "Everything else" |
+| 1 | **Reports** → scroll through **Spending by category** | All seven categories by name with their amounts, Rent ₹18,000.00 first; no "Everything else" row |
 
 ## Bugs these flows found
 

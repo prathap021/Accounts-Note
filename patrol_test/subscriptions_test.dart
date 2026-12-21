@@ -17,6 +17,14 @@ extension on FakeBackend {
         'expense': expense,
         'lastTxId': 'seeded',
       });
+
+  /// Every entry ever added, which is what the Free plan counts.
+  Future<void> seedLifetime(String uid, {int income = 0, int expense = 0}) =>
+      firestore.doc(FirestorePaths.usageLifetime(uid)).set({
+        'income': income,
+        'expense': expense,
+        'lastTxId': 'seeded',
+      });
 }
 
 extension on PatrolIntegrationTester {
@@ -60,15 +68,15 @@ extension on PatrolIntegrationTester {
 
 void main() {
   patrolTest(
-    'a free user gets 20 a day in any mix, then is offered the plans',
+    'a free user gets 30 entries in any mix, then is offered the plans',
     ($) async {
       await launchSignedIn(
         $,
         seed: (backend, user) =>
-            backend.seedUsage(user.uid, income: 11, expense: 8),
+            backend.seedLifetime(user.uid, income: 17, expense: 12),
       );
 
-      // The 20th of the day still goes in, whatever its type.
+      // The 30th still goes in, whatever its type.
       await $.addTransaction(
         type: TransactionType.expense,
         amount: 450,
@@ -76,14 +84,14 @@ void main() {
       );
       await $.dismissSnackBars();
 
-      // The 21st is stopped before the form even opens.
+      // The 31st is stopped before the form even opens.
       await $.startAdding(TransactionType.income);
-      await $('Daily limit reached').waitUntilVisible();
+      await $('Free entries used up').waitUntilVisible();
       expect(
         $(
           RegExp(
-            r"You've added 20 of 20 entries today \(income and expense "
-            r'together\) on the Free plan\. Upgrade for up to 60 a day',
+            r"You've added all 30 free entries \(income and expense "
+            r'together\)\. Upgrade to Premium to keep adding, up to 60 a day',
           ),
         ),
         findsOneWidget,
@@ -93,7 +101,7 @@ void main() {
       // One allowance: expenses are stopped too.
       await $('Not now').tap();
       await $.startAdding(TransactionType.expense);
-      await $('Daily limit reached').waitUntilVisible();
+      await $('Free entries used up').waitUntilVisible();
 
       // The upgrade path, from the prompt to a plan that lets it through.
       await $('See plans').tap();
@@ -111,19 +119,22 @@ void main() {
   );
 
   patrolTest(
-    'the plan screen shows the plan, the current status and today\'s use',
+    'the plan screen shows the plan, the current status and what is used',
     ($) async {
       final (backend, _) = await launchSignedIn(
         $,
-        seed: (backend, user) =>
-            backend.seedUsage(user.uid, income: 2, expense: 5),
+        seed: (backend, user) async {
+          await backend.seedLifetime(user.uid, income: 6, expense: 12);
+          await backend.seedUsage(user.uid, income: 2, expense: 5);
+        },
       );
 
       await $.openPlans();
       expect($('Free'), findsOneWidget);
       expect($('No subscription'), findsOneWidget);
-      expect($('7 of 20'), findsOneWidget);
-      expect($('2 income · 5 expense'), findsOneWidget);
+      // Free counts every entry ever added, not today's.
+      expect($('18 of 30'), findsOneWidget);
+      expect($('6 income · 12 expense'), findsOneWidget);
 
       // One paid plan: \$1 a month.
       final p = SubscriptionPlan.premium;
@@ -144,6 +155,7 @@ void main() {
       );
       await $.scrollPlansToTop();
       expect($(RegExp(r'^Renews on ')), findsOneWidget);
+      // Premium counts today's.
       expect($('7 of 60'), findsOneWidget);
 
       // The profile card now names the plan.
@@ -186,28 +198,32 @@ void main() {
     );
   });
 
-  patrolTest('restore brings back a subscription after a reinstall', ($) async {
-    final (backend, _) = await launchSignedIn(
-      $,
-      seed: (backend, user) async =>
-          backend.store.own(SubscriptionPlan.premium),
-    );
+  patrolTest(
+    'after a reinstall, subscribing again gives back the plan the store holds',
+    ($) async {
+      final (backend, _) = await launchSignedIn(
+        $,
+        seed: (backend, user) async {
+          backend.store.own(SubscriptionPlan.premium);
+          // What Google Play answers when the account already subscribes.
+          backend.store.failWithoutProduct = true;
+        },
+      );
 
-    await $.openPlans();
-    expect($('Free'), findsOneWidget);
-    final restore = $('Restore purchases');
-    await $.reveal(restore, scrollIn: find.byType(Scrollable).first);
-    await restore.tap();
+      await $.openPlans();
+      expect($('Free'), findsOneWidget);
+      await $.tapPlanButton(SubscriptionPlan.premium, 'Subscribe');
 
-    await $('Subscription restored.').waitUntilVisible();
-    expect(
-      backend.subscriptions.verified.single.productId,
-      'accounts_note_premium_monthly',
-    );
-    await $.scrollPlansToTop();
-    expect($('Premium'), findsWidgets);
-    expect($(RegExp(r'^Renews on ')), findsOneWidget);
-  });
+      await $("You're on Premium. Thank you!").waitUntilVisible();
+      expect(
+        backend.subscriptions.verified.single.productId,
+        'accounts_note_premium_monthly',
+      );
+      await $.scrollPlansToTop();
+      expect($('Premium'), findsWidgets);
+      expect($(RegExp(r'^Renews on ')), findsOneWidget);
+    },
+  );
 
   patrolTest(
     'a cancelled subscription keeps its limits until the month is up',
@@ -221,6 +237,7 @@ void main() {
             status: 'canceled',
             autoRenewing: false,
           );
+          await backend.seedLifetime(user.uid, expense: 30);
           await backend.seedUsage(user.uid, expense: 20);
         },
       );

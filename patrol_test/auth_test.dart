@@ -110,7 +110,7 @@ void main() {
       await $.openEmailForm();
       await $(FilledButton).$('Sign in').tap();
 
-      expect($('Enter a valid email'), findsOneWidget);
+      expect($('Enter your email address'), findsOneWidget);
       expect($('Password must be at least 6 characters'), findsOneWidget);
     });
 
@@ -184,7 +184,7 @@ void main() {
       await $.typeInto($.sheet.$(TextFormField), 'not-an-email');
       await $('Send reset link').tap();
 
-      expect($.sheet.$('Enter a valid email'), findsOneWidget);
+      expect($.sheet.$('Enter a valid email, like name@gmail.com'), findsOneWidget);
       expect(backend.auth.passwordResetsSentTo, isEmpty);
     });
   });

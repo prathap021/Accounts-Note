@@ -1,6 +1,5 @@
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:accounts_note/core/utils/currency_formatter.dart';
 import 'package:accounts_note/features/reports/reports_screen.dart';
 import 'package:intl/intl.dart';
 import 'package:patrol/patrol.dart';
@@ -65,7 +64,7 @@ void main() {
     expect($(money(2750)), findsWidgets, reason: "today's spending");
   });
 
-  patrolTest('the dashboard chart lists only your own categories', ($) async {
+  patrolTest('the category report lists only your own categories', ($) async {
     const spending = {
       'Rent': 18000.0,
       'Shopping': 2499.0,
@@ -89,27 +88,20 @@ void main() {
       },
     );
 
-    final chart = $('Where your money went');
-    await $.reveal(chart, scrollIn: find.byType(Scrollable).first);
-    final rent = $(const Key('breakdown-Rent'));
-    await $.reveal(rent, scrollIn: find.byType(Scrollable).first);
-    expect(rent.$(CurrencyFormatter.formatCompact(18000)), findsOneWidget);
+    await $.openTab('Reports');
+    await $('This month so far').waitUntilVisible();
+    // Every category by name, however many there are.
+    for (final e in spending.entries) {
+      final row = $(Key('report-category-${e.key}'));
+      await $.reveal(row, scrollIn: find.byType(Scrollable).first);
+      expect(row.$(e.key), findsOneWidget);
+      expect(row.$(money(e.value)), findsOneWidget);
+    }
     expect(
       $('Everything else'),
       findsNothing,
       reason: 'no made-up group in place of a real category',
     );
-
-    // Seven categories: the six largest, then all seven on request.
-    expect($(const Key('breakdown-Transport')), findsNothing);
-    final toggle = $(const Key('breakdown-toggle'));
-    await $.reveal(toggle, scrollIn: find.byType(Scrollable).first);
-    expect(toggle.$('Show all 7 categories'), findsOneWidget);
-    await toggle.tap();
-    final transport = $(const Key('breakdown-Transport'));
-    await $.reveal(transport, scrollIn: find.byType(Scrollable).first);
-    expect(transport.$('Transport'), findsOneWidget);
-    expect($('Everything else'), findsNothing);
   });
 
   patrolTest('a receipt photo is attached to an expense and opens full size', (

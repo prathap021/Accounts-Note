@@ -92,8 +92,8 @@ void main() {
     // The cash balance is untouched by the card swipe...
     await $(balance(3000)).waitUntilVisible();
     // ...and the card section reports the charge on its own.
-    await $('Credit cards').scrollTo();
-    expect($('${money(1200)} charged this month'), findsOneWidget);
+    await $('CREDIT CARDS').scrollTo();
+    expect($('${money(1200)} this month'), findsOneWidget);
 
     await $('New shoes').scrollTo();
     await $.eventually(() async {
@@ -155,7 +155,7 @@ void main() {
 
     await $(FilledButton).$('Add transaction').tap();
     await $('Transaction added').waitUntilVisible();
-    await $('Credit cards').scrollTo();
-    expect($('${money(499)} charged this month'), findsOneWidget);
+    await $('CREDIT CARDS').scrollTo();
+    expect($('${money(499)} this month'), findsOneWidget);
   });
 }
