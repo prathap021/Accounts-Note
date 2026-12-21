@@ -170,7 +170,7 @@ void main() {
       scrollIn: find.byType(Scrollable).first,
     );
     await $.scrollPlansToTop();
-    await $('Yearly · 2 months free').tap();
+    await $('Yearly').tap();
     await $.tapPlanButton(SubscriptionPlan.premium, 'Switch to yearly');
     await $("You're on Premium. Thank you!").waitUntilVisible();
 
@@ -238,11 +238,11 @@ void main() {
     },
   );
 
-  patrolTest('the plan can be bought yearly, two months free', ($) async {
+  patrolTest('the plan can be bought yearly', ($) async {
     final (backend, _) = await launchSignedIn($);
     await $.openPlans();
 
-    await $('Yearly · 2 months free').tap();
+    await $('Yearly').tap();
     final p = SubscriptionPlan.premium;
     await $.reveal($.plan(p), scrollIn: find.byType(Scrollable).first);
     expect($.plan(p).$('\$10.00'), findsOneWidget);

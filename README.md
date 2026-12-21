@@ -51,10 +51,10 @@ screenshots) live in [store/](store/).
 - **Subscriptions**: free accounts can add 30 transactions in total (not
   per day, and deleting one does not give it back), income and expense in
   any mix. After that, the user has to buy the one paid plan, Premium: 60 a day
-  (1,800 a month) for $1 a month or $10 a year (two months free; ₹90 /
-  ₹900 in India). Bought through Google Play Billing
-  or the App Store, verified by Cloud Functions, and enforced by the
-  Firestore rules, so a modified app cannot get round the limits
+  (1,800 a month) for $1 a month or $10 a year (₹99 / ₹999 in India).
+  Bought through Google Play Billing or the App Store, verified by Cloud
+  Functions, and enforced by the Firestore rules, so a modified app cannot get
+  round the limits
 - **Accounts, cards and transfers**: cash, bank, UPI and wallet accounts
   with opening and live balances; credit cards with what is outstanding on
   each and a Settle button for paying the bill; move money between accounts
@@ -205,10 +205,10 @@ total on Free, counted in `users/{uid}/usage/lifetime`:
 
 | Plan | Product id | India | Elsewhere | Transactions a day (a month) |
 |---|---|---:|---:|---:|
-| Premium | `accounts_note_premium_monthly` | ₹90 | $1 | 60 (1,800) |
-| | `accounts_note_premium_yearly` | ₹900 | $10 | |
+| Premium | `accounts_note_premium_monthly` | ₹99 | $1 | 60 (1,800) |
+| | `accounts_note_premium_yearly` | ₹999 | $10 | |
 
-A year costs ten months (two months free). Free accounts get 30 entries
+A year costs about ten months. Free accounts get 30 entries
 in total, ever; CSV imports count against the same 30.
 Earlier builds also sold Basic (50 a day) and Standard (100 a day); those
 products stay in Play Console with their base plans deactivated, and the

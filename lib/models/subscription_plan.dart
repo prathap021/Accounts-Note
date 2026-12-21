@@ -32,7 +32,7 @@ enum BillingPeriod {
 ///   store product to the plan written on the user's profile.
 enum SubscriptionPlan {
   // Free is a trial of [freeEntries] entries in total; Premium is 60 a day,
-  // for $1 a month or $10 a year (two months free).
+  // for $1 a month or $10 a year (₹99 or ₹999 in India).
   free(
     title: 'Free',
     productId: null,
@@ -51,11 +51,11 @@ enum SubscriptionPlan {
     productId: 'accounts_note_premium_monthly',
     yearlyProductId: 'accounts_note_premium_yearly',
     priceLabel: '\$1',
-    inrPriceLabel: '₹90',
+    inrPriceLabel: '₹99',
     yearlyPriceLabel: '\$10',
-    inrYearlyPriceLabel: '₹900',
+    inrYearlyPriceLabel: '₹999',
     yearlySavingLabel: '\$2',
-    inrYearlySavingLabel: '₹180',
+    inrYearlySavingLabel: '₹189',
     dailyLimit: 60,
   );
 
@@ -78,7 +78,7 @@ enum SubscriptionPlan {
   /// Connect. Both stores use the same id. Null for [free].
   final String? productId;
 
-  /// The yearly one, priced at ten months.
+  /// The yearly one, priced at about ten months.
   final String? yearlyProductId;
 
   /// The monthly list price in US dollars. Shown when the store's own

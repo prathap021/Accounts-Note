@@ -26,7 +26,7 @@ void main() {
       expect(SubscriptionPlan.premium.dailyLimit, 60);
       expect(
         [for (final p in SubscriptionPlan.values) p.inrPriceLabel],
-        ['₹0', '₹90'],
+        ['₹0', '₹99'],
       );
     });
 
@@ -58,18 +58,18 @@ void main() {
       );
     });
 
-    test('a year costs ten months: two months free', () {
+    test('a year costs about ten months, and the saving adds up', () {
       double amount(String label) =>
           double.parse(label.replaceAll(RegExp(r'[^0-9.]'), ''));
       final plan = SubscriptionPlan.premium;
       expect(plan.listPrice('USD', BillingPeriod.yearly), '\$10');
-      expect(plan.listPrice('INR', BillingPeriod.yearly), '₹900');
+      expect(plan.listPrice('INR', BillingPeriod.yearly), '₹999');
       expect(plan.listYearlySaving('USD'), '\$2');
-      expect(plan.listYearlySaving('INR'), '₹180');
+      expect(plan.listYearlySaving('INR'), '₹189');
       for (final c in ['USD', 'INR']) {
         final monthly = amount(plan.listPrice(c));
         final yearly = amount(plan.listPrice(c, BillingPeriod.yearly));
-        expect(yearly, closeTo(monthly * 10, 0.001), reason: c);
+        expect(yearly, closeTo(monthly * 10, monthly / 10), reason: c);
         expect(amount(plan.listYearlySaving(c)),
             closeTo(monthly * 12 - yearly, 0.001), reason: c);
       }

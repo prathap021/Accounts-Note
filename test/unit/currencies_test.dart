@@ -97,7 +97,7 @@ void main() {
   });
 
   test('plan list prices: rupees for INR, dollars for everything else', () {
-    expect(SubscriptionPlan.premium.listPrice('INR'), '₹90');
+    expect(SubscriptionPlan.premium.listPrice('INR'), '₹99');
     expect(SubscriptionPlan.premium.listPrice('USD'), '\$1');
     expect(SubscriptionPlan.premium.listPrice('EUR'), '\$1');
     expect(SubscriptionPlan.premium.listPrice('JPY', BillingPeriod.yearly),

@@ -655,7 +655,7 @@ rules that enforce the limits on the server are tested separately, in
 | # | Step | Expected |
 |---|---|---|
 | 1 | Settings → the plan on the profile card | Premium shows "Current plan" |
-| 2 | **Yearly · 2 months free** → **Switch to yearly** | "You're on Premium. Thank you!". _(store)_ the yearly purchase replaced the monthly subscription, as Google Play needs to switch plans in place |
+| 2 | **Yearly** → **Switch to yearly** | "You're on Premium. Thank you!". _(store)_ the yearly purchase replaced the monthly subscription, as Google Play needs to switch plans in place |
 
 ### SUB-04 · Restore after a reinstall
 
@@ -679,11 +679,11 @@ rules that enforce the limits on the server are tested separately, in
 
 ### SUB-06 · Yearly plan
 
-`subscriptions_test.dart` › _the plan can be bought yearly, two months free_
+`subscriptions_test.dart` › _the plan can be bought yearly_
 
 | # | Step | Expected |
 |---|---|---|
-| 1 | Settings → the plan on the profile card → **Yearly · 2 months free** | Premium $10.00 " / year", "Save $2.00 a year" |
+| 1 | Settings → the plan on the profile card → **Yearly** | Premium $10.00 " / year", "Save $2.00 a year" |
 | 2 | **Subscribe** | "You're on Premium. Thank you!". _(store)_ the yearly product was bought |
 | 3 | Switch to **Monthly** | Premium offers "Switch to monthly" rather than a new purchase |
 

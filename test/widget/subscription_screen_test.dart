@@ -226,7 +226,7 @@ void main() {
     await prefs.setString('app_currency', 'INR');
     await pumpScreen(tester);
 
-    expect(inPlan(SubscriptionPlan.premium, find.text('₹90')), findsOneWidget);
+    expect(inPlan(SubscriptionPlan.premium, find.text('₹99')), findsOneWidget);
   });
 
   group('limit reached sheet', () {
