@@ -104,9 +104,14 @@ class BudgetsScreen extends ConsumerWidget {
                 }
 
                 final spend = progressAsync.asData?.value ?? {};
+                // An overall budget already covers every category: adding
+                // the category budgets to it would count that money twice.
+                final overall =
+                    budgets.where((b) => b.categoryName == null).toList();
+                final counted = overall.isEmpty ? budgets : overall;
                 final totalLimit =
-                    budgets.fold<double>(0, (sum, b) => sum + b.limit);
-                final totalSpent = budgets.fold<double>(
+                    counted.fold<double>(0, (sum, b) => sum + b.limit);
+                final totalSpent = counted.fold<double>(
                   0,
                   (sum, b) => sum + _spentFor(b, spend),
                 );

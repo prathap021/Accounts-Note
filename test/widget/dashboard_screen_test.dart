@@ -1,4 +1,5 @@
 import 'package:material_ui/material_ui.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:accounts_note/core/constants/app_constants.dart';
 import 'package:accounts_note/core/theme/app_theme.dart';
@@ -239,6 +240,40 @@ void main() {
     await tester.pump(const Duration(seconds: 1));
     expect(find.text('AVAILABLE BALANCE'), findsOneWidget);
   });
+
+  for (final (size, textScale) in [
+    (const Size(411, 868), 1.0),
+    (const Size(360, 640), 1.0),
+    (const Size(411, 868), 1.3),
+    // The largest the app allows (main.dart).
+    (const Size(360, 640), 1.3),
+  ]) {
+    testWidgets('the week chart fits its labels at $size, text x$textScale', (
+      tester,
+    ) async {
+      tester.platformDispatcher.textScaleFactorTestValue = textScale;
+      addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
+      // The app's own font: the test one is far wider than any real text.
+      await tester.runAsync(() async {
+        final figtree = FontLoader('Figtree');
+        for (final weight in ['Regular', 'Medium', 'SemiBold', 'Bold', 'ExtraBold']) {
+          figtree.addFont(
+            rootBundle.load('assets/fonts/figtree/Figtree-$weight.ttf'),
+          );
+        }
+        await figtree.load();
+      });
+      final h = await _rich();
+      await h.pumpRouted(tester, const DashboardScreen(), size: size);
+      await tester.pump(const Duration(seconds: 1));
+      await tester.scrollUntilVisible(
+        find.byKey(const Key('week-chart-detail')),
+        200,
+        scrollable: find.byType(Scrollable).first,
+      );
+      expect(tester.takeException(), isNull);
+    });
+  }
 
   testWidgets('tapping a day bar spells that day out', (tester) async {
     final h = await _rich();

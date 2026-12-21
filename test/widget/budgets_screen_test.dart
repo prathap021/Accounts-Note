@@ -72,6 +72,45 @@ void main() {
     expect(find.textContaining('left'), findsWidgets);
   });
 
+  testWidgets('the overview does not count category budgets on top of the '
+      'overall one', (tester) async {
+    final h = await _harness();
+    await h.pump(tester, const BudgetsScreen(), size: const Size(430, 2200));
+    await tester.pump(const Duration(seconds: 1));
+
+    // 900 + 450 + 100 spent, against the overall 10,000.
+    expect(find.text('₹1,450.00 spent of ₹10,000.00'), findsOneWidget);
+    expect(find.text('₹8,550.00'), findsOneWidget);
+  });
+
+  testWidgets('without an overall budget it adds the category ones', (
+    tester,
+  ) async {
+    final now = DateTime.now();
+    final h = await AppHarness.create(
+      ledger: [
+        txFixture(id: 'a', amount: 300, date: now, categoryName: 'Food'),
+        txFixture(id: 'b', amount: 200, date: now, categoryName: 'Fun'),
+      ],
+    );
+    for (final (name, limit) in [('Food', 500.0), ('Fun', 400.0)]) {
+      await h.addDoc(
+        FirestorePaths.budgets(testUid),
+        name,
+        budgetFixture(
+          id: name,
+          period: _period,
+          categoryId: name,
+          categoryName: name,
+          limit: limit,
+        ).toMap(),
+      );
+    }
+    await h.pump(tester, const BudgetsScreen());
+    await tester.pump(const Duration(seconds: 1));
+    expect(find.text('₹500.00 spent of ₹900.00'), findsOneWidget);
+  });
+
   testWidgets('overspending the combined limits says so', (tester) async {
     final h = await AppHarness.create(
       ledger: [txFixture(id: 'x', amount: 900, date: DateTime.now())],

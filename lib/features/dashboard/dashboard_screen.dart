@@ -948,10 +948,11 @@ class _WeekSpendingState extends ConsumerState<_WeekSpending> {
             ),
           ],
           const SizedBox(height: AppSpacing.md),
-          SizedBox(
-            height: _maxBar + 44,
+          // As tall as the busiest day needs, label and weekday included: a
+          // fixed height clips them on wide phones and with large text.
+          IntrinsicHeight(
             child: Row(
-              crossAxisAlignment: CrossAxisAlignment.end,
+              crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
                 for (var i = 0; i < days.length; i++)
                   Expanded(
