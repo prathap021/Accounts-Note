@@ -22,6 +22,26 @@ bool shouldExitOnBack({
   return elapsed <= window;
 }
 
+/// Tells Android that every back press belongs to the app
+/// ([WidgetsApp.onNavigationNotification]).
+///
+/// By default the app passes on whatever the last Navigator to report says,
+/// and with a tab Navigator inside the root one that is often "nothing to
+/// pop", although the tab's [DoubleBackToExit] is waiting for the press.
+/// Android then closes the app without asking: after signing in, and after
+/// coming back from Settings. Claiming every press costs nothing, as one that
+/// no route or [PopScope] wants still closes the app (WidgetsBinding does it).
+bool claimEveryBack(NavigationNotification notification) {
+  switch (WidgetsBinding.instance.lifecycleState) {
+    case null:
+    case AppLifecycleState.detached:
+      break; // The engine is not ready to hear it.
+    case _:
+      SystemNavigator.setFrameworkHandlesBack(true);
+  }
+  return true;
+}
+
 /// Android's back behaviour for the app's root: back returns to the home tab
 /// from anywhere else, and only leaves the app on a confirmed second press.
 ///

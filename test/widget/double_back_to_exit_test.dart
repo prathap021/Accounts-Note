@@ -1,3 +1,5 @@
+import 'package:flutter/services.dart';
+import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:accounts_note/widgets/double_back_to_exit.dart';
@@ -237,5 +239,138 @@ void main() {
 
       expect(handled, isTrue);
     });
+  });
+
+  /// The app's own arrangement: a sign-in page, then tabs in a shell, with
+  /// Settings pushed above them, driven through the messages Android sends
+  /// and receives.
+  group('with the app router on Android', () {
+    late GoRouter router;
+    late List<Object?> claims;
+    late int appClosed;
+
+    Future<void> pumpApp(WidgetTester tester) async {
+      claims = [];
+      appClosed = 0;
+      tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+      tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(
+        SystemChannels.platform,
+        (call) async {
+          switch (call.method) {
+            case 'SystemNavigator.setFrameworkHandlesBack':
+              claims.add(call.arguments);
+            case 'SystemNavigator.pop':
+              appClosed++;
+          }
+          return null;
+        },
+      );
+      addTearDown(
+        () => tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(
+          SystemChannels.platform,
+          null,
+        ),
+      );
+
+      Widget tab(BuildContext context, String name, {bool atHome = false}) =>
+          DoubleBackToExit(
+            atHome: atHome,
+            onReturnHome: () => context.go('/home'),
+            child: Scaffold(body: Text(name)),
+          );
+      router = GoRouter(
+        initialLocation: '/login',
+        routes: [
+          GoRoute(
+            path: '/login',
+            builder: (_, _) => const Scaffold(body: Text('login')),
+          ),
+          ShellRoute(
+            builder: (_, _, child) => Scaffold(body: child),
+            routes: [
+              GoRoute(
+                path: '/home',
+                builder: (c, _) => tab(c, 'home', atHome: true),
+              ),
+              GoRoute(path: '/reports', builder: (c, _) => tab(c, 'reports')),
+            ],
+          ),
+          GoRoute(
+            path: '/settings',
+            builder: (_, _) => const Scaffold(body: Text('settings')),
+          ),
+        ],
+      );
+      addTearDown(router.dispose);
+      await tester.pumpWidget(
+        MaterialApp.router(
+          routerConfig: router,
+          onNavigationNotification: claimEveryBack,
+        ),
+      );
+      await tester.pumpAndSettle();
+    }
+
+    /// Android asks Flutter only while Flutter claims the press; otherwise it
+    /// closes the app itself.
+    Future<void> androidBack(WidgetTester tester) async {
+      if (claims.lastOrNull != true) {
+        appClosed++;
+        return;
+      }
+      await tester.binding.handlePopRoute();
+      await tester.pumpAndSettle();
+    }
+
+    final onAndroid = TargetPlatformVariant.only(TargetPlatform.android);
+
+    testWidgets('after signing in, back on Home warns before closing', (
+      tester,
+    ) async {
+      await pumpApp(tester);
+      router.go('/home');
+      await tester.pumpAndSettle();
+
+      await androidBack(tester);
+      expect(appClosed, 0);
+      expect(find.text('Press back again to exit'), findsOneWidget);
+      await androidBack(tester);
+      expect(appClosed, 1);
+    }, variant: onAndroid);
+
+    testWidgets('back closes Settings, then warns on Home', (tester) async {
+      await pumpApp(tester);
+      router.go('/home');
+      await tester.pumpAndSettle();
+      router.push('/settings');
+      await tester.pumpAndSettle();
+
+      await androidBack(tester);
+      expect(find.text('settings'), findsNothing);
+      expect(find.text('Press back again to exit'), findsNothing);
+      await androidBack(tester);
+      expect(appClosed, 0);
+      expect(find.text('Press back again to exit'), findsOneWidget);
+    }, variant: onAndroid);
+
+    testWidgets('back on another tab goes Home', (tester) async {
+      await pumpApp(tester);
+      router.go('/home');
+      await tester.pumpAndSettle();
+      router.go('/reports');
+      await tester.pumpAndSettle();
+
+      await androidBack(tester);
+      expect(find.text('home'), findsOneWidget);
+      expect(appClosed, 0);
+    }, variant: onAndroid);
+
+    testWidgets('back on the sign-in screen still closes the app', (
+      tester,
+    ) async {
+      await pumpApp(tester);
+      await androidBack(tester);
+      expect(appClosed, 1);
+    }, variant: onAndroid);
   });
 }

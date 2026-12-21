@@ -24,6 +24,7 @@ import 'core/theme/responsive.dart';
 import 'core/utils/app_log.dart';
 import 'features/lock/lock_screen.dart';
 import 'firebase_options.dart';
+import 'widgets/double_back_to_exit.dart';
 
 void _configEasyLoading() {
   // Overlay colours are fixed at startup, before a theme exists, so the
@@ -192,6 +193,7 @@ class AccountsNoteApp extends ConsumerWidget {
           darkTheme: themes.dark,
           themeMode: themeMode,
           routerConfig: router,
+          onNavigationNotification: claimEveryBack,
           // The app lock sits over every screen; EasyLoading over that.
           //
           // The phone's font size is honoured up to 1.3×: beyond that, fixed
