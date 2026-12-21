@@ -345,6 +345,7 @@ class ReportsScreen extends ConsumerWidget {
       currency: currency,
       transactions:
           ref.read(offlineTransactionRepositoryProvider).currentTransactions(),
+      categories: ref.read(categoryLookupProvider),
     );
     if (data.isEmpty) {
       SnackbarHelper.showError(context, 'Nothing to export in this period.');

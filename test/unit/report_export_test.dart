@@ -5,6 +5,10 @@ import 'package:material_ui/material_ui.dart' show DateTimeRange;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:accounts_note/core/constants/app_constants.dart';
 import 'package:accounts_note/features/reports/report_export.dart';
+import 'package:accounts_note/features/reports/report_pdf_ink.dart';
+import 'package:accounts_note/models/category_model.dart';
+import 'package:accounts_note/models/transaction_model.dart';
+import 'package:pdf/widgets.dart' as pw;
 
 import '../support/fixtures.dart';
 
@@ -17,6 +21,8 @@ num number(CellValue? v) => switch (v) {
 };
 
 void main() {
+  TestWidgetsFlutterBinding.ensureInitialized();
+
   final march = DateTimeRange(
     start: DateTime(2025, 3, 1),
     end: DateTime(2025, 3, 31, 23, 59, 59, 999),
@@ -112,7 +118,126 @@ void main() {
     expect(String.fromCharCodes(bytes.take(5)), '%PDF-');
   });
 
-  test('text the PDF fonts cannot draw is replaced, not dropped', () {
-    expect(ReportExporter.pdfSafe('Dinner ₹ घर – café'), 'Dinner ? ?? – café');
+  /// The report's PDF source, for what it embeds.
+  Future<String> pdf(
+    List<TransactionModel> transactions, {
+    String currency = 'INR',
+    Map<String, CategoryModel> categories = const {},
+  }) async => latin1.decode(
+    await ReportExporter.buildPdf(
+      ReportData(
+        range: march,
+        periodLabel: '1 Mar 2025 – 31 Mar 2025',
+        currency: currency,
+        transactions: transactions,
+        categories: categories,
+      ),
+    ),
+  );
+
+  int pictures(String pdf) => '/Subtype/Image'.allMatches(pdf).length;
+
+  CategoryModel category(String id, String icon, int color) => CategoryModel(
+    id: id,
+    name: id,
+    icon: icon,
+    color: color,
+    type: TransactionType.expense,
+    createdAt: DateTime(2025),
+  );
+
+  final inMarch = DateTime(2025, 3, 5);
+
+  test("the PDF embeds the app's font, not a built-in one", () async {
+    final source = await pdf([txFixture(date: inMarch)]);
+    expect(source, contains('Figtree-Regular'));
+    expect(source, contains('Figtree-Bold'));
+    expect(
+      source,
+      isNot(contains('Helvetica')),
+      reason: 'the built-in fonts draw a box for ₹ and –',
+    );
+  });
+
+  test('each entry carries its category icon, drawn once per category', () async {
+    final food = category('food', 'restaurant', 0xFFEF6C00);
+    final rent = category('rent', 'home', 0xFF5D4037);
+    final none = pictures(await pdf(const []));
+    // A picture with transparency is stored as two: colours and mask.
+    final one = pictures(
+      await pdf(
+        [
+          for (var i = 0; i < 3; i++)
+            txFixture(id: '$i', categoryId: 'food', date: inMarch),
+        ],
+        categories: {'food': food},
+      ),
+    );
+    final two = pictures(
+      await pdf(
+        [
+          txFixture(id: 'a', categoryId: 'food', date: inMarch),
+          txFixture(id: 'b', categoryId: 'rent', date: inMarch),
+        ],
+        categories: {'food': food, 'rent': rent},
+      ),
+    );
+    expect(none, 0);
+    expect(one, greaterThan(0));
+    expect(two, 2 * one);
+  });
+
+  test('an entry whose category was deleted still gets an icon', () async {
+    final source = await pdf([
+      txFixture(categoryId: 'gone', date: inMarch),
+    ]);
+    expect(pictures(source), greaterThan(0));
+  });
+
+  test('a long report and a very long note fit on the pages', () async {
+    final source = await pdf([
+      txFixture(id: 'long', note: 'word\n' * 3000, date: inMarch),
+      txFixture(id: 'unbroken', note: 'W' * 5000, date: inMarch),
+      for (var i = 0; i < 900; i++) txFixture(id: '$i', date: inMarch),
+    ]);
+    expect(
+      RegExp(r'/Type/Page\b').allMatches(source).length,
+      greaterThan(20),
+    );
+  });
+
+  group('ReportInk', () {
+    late ReportInk ink;
+    setUp(() async => ink = await ReportInk.load());
+
+    Future<pw.Widget> draw(String text) =>
+        ink.text(text, fontSize: 9, maxWidth: 100);
+
+    test('writes what the font covers as real text', () async {
+      for (final text in [
+        '₹1,20,000.00',
+        '1 Mar 2025 – 31 Mar 2025',
+        'HDFC •• 4821 · mum’s café…',
+      ]) {
+        expect(ink.canWrite(text), isTrue, reason: text);
+        expect(await draw(text), isA<pw.Text>(), reason: text);
+      }
+    });
+
+    test('draws other scripts and emoji instead of replacing them', () async {
+      for (final text in ['घर', 'உணவு', 'Gift 🎁', 'طعام']) {
+        final widget = await draw(text);
+        expect(widget, isA<pw.Image>(), reason: text);
+        expect((widget as pw.Image).width, lessThanOrEqualTo(100.25));
+      }
+    });
+
+    test('puts a note on one paragraph and cuts a very long one', () async {
+      final short = await draw('  Two\nlines\t ') as pw.Text;
+      expect(short.text.toPlainText(), 'Two lines');
+      final long = await draw('a' * 5000) as pw.Text;
+      expect(long.text.toPlainText(), hasLength(ReportInk.maxLength));
+      expect(long.text.toPlainText(), endsWith('…'));
+    });
   });
 }
