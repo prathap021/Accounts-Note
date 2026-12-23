@@ -8,6 +8,10 @@
 **Open-source** personal finance app to track income and expenses. Built with
 **Flutter**, **Riverpod**, and **Cloud Firestore**.
 
+<a href="https://play.google.com/store/apps/details?id=com.accountsnote.app"><img src="https://play.google.com/intl/en_us/badges/static/images/badges/en_badge_web_generic.png" height="80" alt="Get it on Google Play"></a>
+
+**Download:** [Accounts Note on Google Play](https://play.google.com/store/apps/details?id=com.accountsnote.app)
+
 Anyone is welcome to use, fork, improve, and contribute.
 
 Repository: [github.com/prathap021/Accounts-Note](https://github.com/prathap021/Accounts-Note)
@@ -16,14 +20,17 @@ Repository: [github.com/prathap021/Accounts-Note](https://github.com/prathap021/
 
 ## Screenshots
 
-| Home | Add an entry | Activity |
-|:---:|:---:|:---:|
-| <img src="store/screenshots/01-home.png" width="240" alt="Home: the month's balance, income and spending"> | <img src="store/screenshots/02-add-entry.png" width="240" alt="Adding an income entry"> | <img src="store/screenshots/03-activity.png" width="240" alt="Activity: every entry, searchable"> |
-| **Reports** | **Settings** | **Sign in** |
-| <img src="store/screenshots/04-reports.png" width="240" alt="Reports: spending by category in a donut chart"> | <img src="store/screenshots/05-settings.png" width="240" alt="Profile and settings"> | <img src="store/screenshots/06-sign-in.png" width="240" alt="Sign in with Google or email"> |
+| Home | Add an entry | Activity | Reports |
+|:---:|:---:|:---:|:---:|
+| <img src="store/screenshots/01-home.png" width="200" alt="Home: the month's balance, income and spending"> | <img src="store/screenshots/02-add-entry.png" width="200" alt="Adding an expense: amount, category and details"> | <img src="store/screenshots/03-activity.png" width="200" alt="Activity: every entry, searchable"> | <img src="store/screenshots/04-reports.png" width="200" alt="Reports: income, expenses and savings for the period"> |
+| **Export** | **Budgets** | **Accounts and cards** | **Dark theme** |
+| <img src="store/screenshots/05-export.png" width="200" alt="Export a report as PDF, Excel or CSV"> | <img src="store/screenshots/06-budgets.png" width="200" alt="Budgets: monthly limits, overall or by category"> | <img src="store/screenshots/07-accounts.png" width="200" alt="Accounts and credit cards together"> | <img src="store/screenshots/08-dark.png" width="200" alt="Home in the dark theme"> |
 
+These are the same images as on the Google Play listing. They show sample
+data, made by `scripts/store_assets.py` from the screenshot tour in
+`patrol_test/` (see [patrol_test/README.md](patrol_test/README.md)). All
 Google Play listing assets (icon, feature graphic, phone and tablet
-screenshots) live in [store/](store/).
+screenshots, promo video) live in [store/](store/).
 
 ---
 
